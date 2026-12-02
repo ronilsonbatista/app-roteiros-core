@@ -1,5 +1,5 @@
 import { Controller, Param, Post, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -18,17 +18,24 @@ export class ItineraryEditorController {
 
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   @Post('trips/:id/generate')
+  @ApiOperation({ summary: 'Regenerar roteiro de uma Trip via IA (Admin)' })
   generateTrip(@Param('id') id: string) {
     return this.editor.generateTrip(id);
   }
 
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   @Post('base-trips/:id/generate')
+  @ApiOperation({
+    summary: 'Gerar dias e atrações de um BaseTrip via IA (Admin)',
+  })
   generateBaseTrip(@Param('id') id: string) {
     return this.editor.generateBaseTrip(id);
   }
 
   @Post('trips/:id/copy-to-base')
+  @ApiOperation({
+    summary: 'Copiar uma Trip existente como novo BaseTrip (Admin)',
+  })
   copyTrip(@Param('id') id: string, @CurrentUser() admin: { userId: string }) {
     return this.editor.copyTripToBase(id, admin.userId);
   }

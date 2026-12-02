@@ -1,6 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import {
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
 
 export class HomeTipsQueryDto {
   @ApiPropertyOptional({
@@ -62,6 +70,7 @@ export class HomeTipDto {
   sortOrder!: number;
 
   @ApiProperty({
+    enum: ['PLACEHOLDER', 'ITINERARY_PIN', 'GROK'],
     example: 'PLACEHOLDER',
     description: 'PLACEHOLDER | ITINERARY_PIN | GROK',
   })

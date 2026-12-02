@@ -10,6 +10,10 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { UsersService } from './users.service';
+import {
+  UserAdminCheckResponseDto,
+  UserProfileResponseDto,
+} from './dto/user-profile-response.dto';
 
 @ApiTags('Users - App')
 @ApiBearerAuth()
@@ -24,6 +28,7 @@ export class UsersController {
     status: 200,
     description:
       'Perfil retornado com sucesso. `user` inclui id, displayName (nome completo) e photoUrl (null quando sem foto), além dos campos anteriores (userId, email, role).',
+    type: UserProfileResponseDto,
   })
   @ApiResponse({ status: 401, description: 'Não autorizado.' })
   async getProfile(@CurrentUser() user: any) {
@@ -46,6 +51,7 @@ export class UsersController {
   @ApiResponse({
     status: 200,
     description: 'Acesso de administrador liberado.',
+    type: UserAdminCheckResponseDto,
   })
   @ApiResponse({
     status: 403,

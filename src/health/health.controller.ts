@@ -1,5 +1,37 @@
 import { Controller, Get, Res, HttpStatus } from '@nestjs/common';
-import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiOkResponse,
+  ApiServiceUnavailableResponse,
+  ApiPropertyOptional,
+} from '@nestjs/swagger';
+
+export class HealthResponseDto {
+  @ApiPropertyOptional({ example: 'OK', description: 'Retornado em produção' })
+  status?: string;
+
+  @ApiPropertyOptional({ example: 'OK' })
+  api?: string;
+
+  @ApiPropertyOptional({ example: 'OK', enum: ['OK', 'DOWN'] })
+  database?: string;
+
+  @ApiPropertyOptional({ example: 'OK' })
+  openaiConfigured?: string;
+
+  @ApiPropertyOptional({ example: 'OK' })
+  googleMapsConfigured?: string;
+
+  @ApiPropertyOptional({ example: 'OK' })
+  uploadFolderStatus?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-12-02T12:00:00.000Z',
+    format: 'date-time',
+  })
+  timestamp?: string;
+}
 import { PrismaService } from '../prisma/prisma.service';
 import type { Response } from 'express';
 import * as fs from 'fs';
@@ -11,7 +43,17 @@ export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Status de saúde do sistema' })
+  @ApiOperation({
+    summary: 'Status de saúde do sistema (sem envelope global)',
+  })
+  @ApiOkResponse({
+    description: 'Serviço saudável',
+    type: HealthResponseDto,
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'Banco de dados indisponível',
+    type: HealthResponseDto,
+  })
   async getHealth(@Res({ passthrough: true }) res: Response) {
     let dbStatus = 'OK';
     try {

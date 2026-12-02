@@ -39,16 +39,19 @@ export class CustomersController {
   }
 
   @Get('contacts')
+  @ApiOperation({ summary: 'Listar contatos comerciais do CRM' })
   getContacts(@Query() query: ContactsQueryDto) {
     return this.customersService.getContacts(query);
   }
 
   @Post('contacts')
+  @ApiOperation({ summary: 'Criar novo contato comercial no CRM' })
   createContact(@Body() dto: SaveContactDto) {
     return this.customersService.saveContact(dto);
   }
 
   @Patch('contacts/:id')
+  @ApiOperation({ summary: 'Atualizar contato comercial no CRM' })
   updateContact(@Param('id') id: string, @Body() dto: SaveContactDto) {
     return this.customersService.saveContact(dto, id);
   }

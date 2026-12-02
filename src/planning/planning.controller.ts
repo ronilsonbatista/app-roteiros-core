@@ -17,7 +17,10 @@ import {
   ApiResponse,
   ApiHeader,
   ApiParam,
+  ApiBearerAuth,
+  ApiSecurity,
 } from '@nestjs/swagger';
+import { GUEST_TOKEN_SECURITY_NAME } from '../common/swagger/swagger.config';
 import { PlanningService } from './planning.service';
 import { CreatePlanningSessionDto } from './dto/create-planning-session.dto';
 import { UpdatePlanningSessionDto } from './dto/update-planning-session.dto';
@@ -58,9 +61,11 @@ export class PlanningController {
 
   @Get(':id')
   @UseGuards(GuestTokenGuard)
+  @ApiSecurity(GUEST_TOKEN_SECURITY_NAME)
   @ApiOperation({
     summary: 'Recuperar estado da sessão de planejamento',
-    description: 'Requer header X-Guest-Token. Permite restaurar o progresso do questionário.',
+    description:
+      'Requer header X-Guest-Token. Permite restaurar o progresso do questionário.',
   })
   @ApiHeader({
     name: 'X-Guest-Token',
@@ -73,7 +78,10 @@ export class PlanningController {
     description: 'Estado da jornada retornado',
     type: PlanningSessionResponseDto,
   })
-  @ApiResponse({ status: 401, description: 'Token ausente, inválido ou sessão expirada' })
+  @ApiResponse({
+    status: 401,
+    description: 'Token ausente, inválido ou sessão expirada',
+  })
   @ApiResponse({ status: 404, description: 'Jornada não encontrada' })
   async getSession(
     @Param('id') id: string,
@@ -84,6 +92,7 @@ export class PlanningController {
 
   @Patch(':id')
   @UseGuards(GuestTokenGuard)
+  @ApiSecurity(GUEST_TOKEN_SECURITY_NAME)
   @ApiOperation({
     summary: 'Atualizar progressivamente as respostas do questionário',
     description:
@@ -102,9 +111,13 @@ export class PlanningController {
   })
   @ApiResponse({
     status: 400,
-    description: 'Dados inválidos ou jornada já finalizada (PLANNING_JOURNEY_LOCKED)',
+    description:
+      'Dados inválidos ou jornada já finalizada (PLANNING_JOURNEY_LOCKED)',
   })
-  @ApiResponse({ status: 401, description: 'Token inválido ou sessão expirada' })
+  @ApiResponse({
+    status: 401,
+    description: 'Token inválido ou sessão expirada',
+  })
   @ApiResponse({ status: 404, description: 'Jornada não encontrada' })
   async updateProgress(
     @Param('id') id: string,
@@ -116,6 +129,7 @@ export class PlanningController {
 
   @Post(':id/finalize')
   @UseGuards(GuestTokenGuard)
+  @ApiSecurity(GUEST_TOKEN_SECURITY_NAME)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Finalizar o questionário e congelar as respostas',
@@ -130,7 +144,8 @@ export class PlanningController {
   @ApiParam({ name: 'id', description: 'UUID da jornada de planejamento' })
   @ApiResponse({
     status: 200,
-    description: 'Questionário finalizado com sucesso (status READY_TO_GENERATE)',
+    description:
+      'Questionário finalizado com sucesso (status READY_TO_GENERATE)',
     type: PlanningSessionResponseDto,
   })
   @ApiResponse({
@@ -138,7 +153,10 @@ export class PlanningController {
     description:
       'Questionário incompleto (PLANNING_INCOMPLETE) ou jornada já congelada (PLANNING_JOURNEY_LOCKED)',
   })
-  @ApiResponse({ status: 401, description: 'Token inválido ou sessão expirada' })
+  @ApiResponse({
+    status: 401,
+    description: 'Token inválido ou sessão expirada',
+  })
   @ApiResponse({ status: 404, description: 'Jornada não encontrada' })
   async finalizeQuestionnaire(
     @Param('id') id: string,
@@ -149,6 +167,7 @@ export class PlanningController {
 
   @Post(':id/generate')
   @UseGuards(GuestTokenGuard)
+  @ApiSecurity(GUEST_TOKEN_SECURITY_NAME)
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
     summary: 'Iniciar geração assíncrona do roteiro via IA',
@@ -163,14 +182,19 @@ export class PlanningController {
   @ApiParam({ name: 'id', description: 'UUID da jornada de planejamento' })
   @ApiResponse({
     status: 202,
-    description: 'Geração iniciada com sucesso (status GENERATING ou PREVIEW_READY)',
+    description:
+      'Geração iniciada com sucesso (status GENERATING ou PREVIEW_READY)',
     type: GenerationStatusResponseDto,
   })
   @ApiResponse({
     status: 400,
-    description: 'Jornada não está no status READY_TO_GENERATE/FAILED ou em cooldown',
+    description:
+      'Jornada não está no status READY_TO_GENERATE/FAILED ou em cooldown',
   })
-  @ApiResponse({ status: 401, description: 'Token inválido ou sessão expirada' })
+  @ApiResponse({
+    status: 401,
+    description: 'Token inválido ou sessão expirada',
+  })
   @ApiResponse({ status: 404, description: 'Jornada não encontrada' })
   async startGeneration(
     @Param('id') id: string,
@@ -181,6 +205,7 @@ export class PlanningController {
 
   @Get(':id/generation-status')
   @UseGuards(GuestTokenGuard)
+  @ApiSecurity(GUEST_TOKEN_SECURITY_NAME)
   @ApiOperation({
     summary: 'Consultar status de geração do roteiro',
     description:
@@ -197,7 +222,10 @@ export class PlanningController {
     description: 'Status da geração retornado',
     type: GenerationStatusResponseDto,
   })
-  @ApiResponse({ status: 401, description: 'Token inválido ou sessão expirada' })
+  @ApiResponse({
+    status: 401,
+    description: 'Token inválido ou sessão expirada',
+  })
   @ApiResponse({ status: 404, description: 'Jornada não encontrada' })
   async getGenerationStatus(
     @Param('id') id: string,
@@ -208,6 +236,7 @@ export class PlanningController {
 
   @Get(':id/preview')
   @UseGuards(GuestTokenGuard)
+  @ApiSecurity(GUEST_TOKEN_SECURITY_NAME)
   @ApiOperation({
     summary: 'Consultar preview seguro do roteiro gerado',
     description:
@@ -226,9 +255,13 @@ export class PlanningController {
   })
   @ApiResponse({
     status: 400,
-    description: 'Status atual não permite visualizar o preview (PLANNING_NOT_READY_FOR_PREVIEW ou PLANNING_GENERATION_FAILED)',
+    description:
+      'Status atual não permite visualizar o preview (PLANNING_NOT_READY_FOR_PREVIEW ou PLANNING_GENERATION_FAILED)',
   })
-  @ApiResponse({ status: 401, description: 'Token inválido ou sessão expirada' })
+  @ApiResponse({
+    status: 401,
+    description: 'Token inválido ou sessão expirada',
+  })
   @ApiResponse({ status: 404, description: 'Jornada não encontrada' })
   async getPreview(
     @Param('id') id: string,
@@ -239,9 +272,12 @@ export class PlanningController {
 
   @Post(':id/claim')
   @UseGuards(JwtAuthGuard, GuestTokenGuard)
+  @ApiBearerAuth()
+  @ApiSecurity(GUEST_TOKEN_SECURITY_NAME)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Reivindicar jornada anônima e materializar Trip para o usuário autenticado',
+    summary:
+      'Reivindicar jornada anônima e materializar Trip para o usuário autenticado',
     description:
       'Requer simultaneamente autenticação de usuário (JWT Bearer Token) e credencial da jornada anônima (header X-Guest-Token). Transforma o roteiro gerado em uma Trip relacional completa de forma atômica e idempotente.',
   })
@@ -261,7 +297,10 @@ export class PlanningController {
     description:
       'Jornada não está em PREVIEW_READY ou já foi reivindicada por outra conta (PLANNING_JOURNEY_ALREADY_CLAIMED / PLANNING_JOURNEY_NOT_CLAIMABLE)',
   })
-  @ApiResponse({ status: 401, description: 'JWT ou Guest Token ausente, inválido ou sessão expirada' })
+  @ApiResponse({
+    status: 401,
+    description: 'JWT ou Guest Token ausente, inválido ou sessão expirada',
+  })
   @ApiResponse({ status: 404, description: 'Jornada não encontrada' })
   async claimJourney(
     @Param('id') id: string,
