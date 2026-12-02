@@ -22,6 +22,50 @@ export const TRIP_LIST_PRICE_BY_TIER: Record<TripPricingTier, string> = {
   [TripPricingTier.FROM_13]: '139.90',
 };
 
+export interface TripPricingTierDefinition {
+  tier: TripPricingTier;
+  label: string;
+  minDays: number;
+  maxDays: number | null;
+  amount: number;
+  amountDecimal: string;
+  currency: typeof TRIP_PRICING_CURRENCY;
+}
+
+export const TRIP_PRICING_TIERS: readonly TripPricingTierDefinition[] = [
+  {
+    tier: TripPricingTier.UP_TO_7,
+    label: 'Até 7 dias',
+    minDays: 1,
+    maxDays: 7,
+    amount: Number(TRIP_LIST_PRICE_BY_TIER[TripPricingTier.UP_TO_7]),
+    amountDecimal: TRIP_LIST_PRICE_BY_TIER[TripPricingTier.UP_TO_7],
+    currency: TRIP_PRICING_CURRENCY,
+  },
+  {
+    tier: TripPricingTier.FROM_8_TO_12,
+    label: 'De 8 a 12 dias',
+    minDays: 8,
+    maxDays: 12,
+    amount: Number(TRIP_LIST_PRICE_BY_TIER[TripPricingTier.FROM_8_TO_12]),
+    amountDecimal: TRIP_LIST_PRICE_BY_TIER[TripPricingTier.FROM_8_TO_12],
+    currency: TRIP_PRICING_CURRENCY,
+  },
+  {
+    tier: TripPricingTier.FROM_13,
+    label: '13 dias ou mais',
+    minDays: 13,
+    maxDays: null,
+    amount: Number(TRIP_LIST_PRICE_BY_TIER[TripPricingTier.FROM_13]),
+    amountDecimal: TRIP_LIST_PRICE_BY_TIER[TripPricingTier.FROM_13],
+    currency: TRIP_PRICING_CURRENCY,
+  },
+];
+
+export function getTripPricingTiers(): TripPricingTierDefinition[] {
+  return TRIP_PRICING_TIERS.map((tier) => ({ ...tier }));
+}
+
 export interface TripPricingQuote {
   days: number;
   tier: TripPricingTier;

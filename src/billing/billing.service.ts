@@ -40,9 +40,13 @@ import {
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import {
+  TRIP_PRICING_CURRENCY,
   TripPricingQuote,
+  TripPricingTier,
+  getTripPricingTiers,
   resolveTripDayCount,
   resolveTripPricing,
+  resolveTripPricingTier,
 } from './trip-pricing';
 
 @Injectable()
@@ -1303,13 +1307,66 @@ export class BillingService {
     });
   }
 
-  // ADMIN — PRODUCTS & COUPONS
+  // ADMIN — PRICING TIERS, PRODUCTS & COUPONS
+  getAdminPricingTiers() {
+    return {
+      productType: ProductType.ITINERARY_FULL_ACCESS,
+      pricingMode: 'DURATION_TIERS' as const,
+      currency: TRIP_PRICING_CURRENCY,
+      editable: false,
+      note: 'ITINERARY_FULL_ACCESS usa preço canônico por duração da viagem definido no Core; Product.price não altera o valor cobrado no checkout.',
+      tiers: getTripPricingTiers(),
+    };
+  }
+
+  private enrichAdminPurchasePricing<
+    T extends {
+      product?: { type: ProductType } | null;
+      trip?: {
+        startDate?: Date | null;
+        endDate?: Date | null;
+        _count?: { days?: number } | null;
+      } | null;
+    },
+  >(purchase: T) {
+    const isDurationTiered =
+      purchase.product?.type === ProductType.ITINERARY_FULL_ACCESS;
+    const days = purchase.trip
+      ? resolveTripDayCount({
+          dayCount: purchase.trip._count?.days,
+          startDate: purchase.trip.startDate,
+          endDate: purchase.trip.endDate,
+        })
+      : null;
+    const tier: TripPricingTier | null =
+      isDurationTiered && days != null ? resolveTripPricingTier(days) : null;
+
+    return {
+      ...purchase,
+      days,
+      tier,
+      pricingMode: isDurationTiered
+        ? ('DURATION_TIERS' as const)
+        : ('FIXED_PRODUCT_PRICE' as const),
+    };
+  }
+
   async createProduct(dto: CreateProductDto) {
     return this.prisma.product.create({ data: dto });
   }
 
   async getAdminProducts() {
-    return this.prisma.product.findMany({ orderBy: { createdAt: 'desc' } });
+    const products = await this.prisma.product.findMany({
+      orderBy: { createdAt: 'desc' },
+    });
+    return products.map((product) => ({
+      ...product,
+      pricingMode:
+        product.type === ProductType.ITINERARY_FULL_ACCESS
+          ? ('DURATION_TIERS' as const)
+          : ('FIXED_PRODUCT_PRICE' as const),
+      usesDurationTiers: product.type === ProductType.ITINERARY_FULL_ACCESS,
+    }));
   }
 
   async updateProduct(id: string, dto: UpdateProductDto) {
@@ -1387,7 +1444,11 @@ export class BillingService {
   }
 
   async getAdminPurchases(page: number, limit: number, filters: any) {
-    const skip = (page - 1) * limit;
+    const safePage = Number.isFinite(page) ? Math.max(1, page) : 1;
+    const safeLimit = Number.isFinite(limit)
+      ? Math.min(100, Math.max(1, limit))
+      : 10;
+    const skip = (safePage - 1) * safeLimit;
     const where: any = {};
     if (filters.status) where.status = filters.status;
     if (filters.userId) where.userId = filters.userId;
@@ -1398,21 +1459,35 @@ export class BillingService {
       this.prisma.purchase.findMany({
         where,
         skip,
-        take: limit,
+        take: safeLimit,
         orderBy: { createdAt: 'desc' },
         include: {
           user: { select: { id: true, email: true, fullName: true } },
           product: { select: { id: true, name: true, type: true } },
           coupon: { select: { id: true, code: true, discountType: true, discountValue: true } },
-          trip: { select: { id: true, title: true } },
+          trip: {
+            select: {
+              id: true,
+              title: true,
+              destination: true,
+              startDate: true,
+              endDate: true,
+              _count: { select: { days: true } },
+            },
+          },
         },
       }),
       this.prisma.purchase.count({ where }),
     ]);
 
     return {
-      data,
-      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+      data: data.map((purchase) => this.enrichAdminPurchasePricing(purchase)),
+      meta: {
+        total,
+        page: safePage,
+        limit: safeLimit,
+        totalPages: Math.ceil(total / safeLimit),
+      },
     };
   }
 
@@ -1423,10 +1498,19 @@ export class BillingService {
         user: true,
         product: true,
         coupon: true,
-        trip: true,
+        trip: {
+          include: {
+            _count: { select: { days: true } },
+          },
+        },
       },
     });
     if (!p) throw new NotFoundException('Compra não encontrada');
-    return p;
+
+    const { passwordHash: _passwordHash, ...safeUser } = p.user;
+    return this.enrichAdminPurchasePricing({
+      ...p,
+      user: safeUser,
+    });
   }
 }

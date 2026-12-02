@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -17,13 +18,42 @@ import { UpdateBaseRestaurantDto } from './dto/update-base-restaurant.dto';
 export class BaseTripsService {
   constructor(private prisma: PrismaService) {}
 
+  private normalizeHomeFields(
+    dto: Partial<CreateBaseTripDto>,
+  ): Partial<CreateBaseTripDto> {
+    const normalized: Partial<CreateBaseTripDto> = { ...dto };
+    if (dto.slug !== undefined) {
+      normalized.slug = dto.slug?.trim().toLowerCase() || null;
+    }
+    if (dto.cardImage !== undefined) {
+      normalized.cardImage = dto.cardImage?.trim() || null;
+    }
+    if (dto.providerPlaceId !== undefined) {
+      normalized.providerPlaceId = dto.providerPlaceId?.trim() || null;
+    }
+    return normalized;
+  }
+
+  private async assertUniqueSlug(slug: string | null | undefined, excludeId?: string) {
+    if (!slug) return;
+    const existing = await this.prisma.baseTrip.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+    if (existing && existing.id !== excludeId) {
+      throw new ConflictException('Slug já está em uso por outra Base Trip.');
+    }
+  }
+
   async createBaseTrip(adminId: string, dto: CreateBaseTripDto) {
     if (dto.status === 'PUBLISHED')
       throw new BadRequestException(
         'Crie como rascunho e revise os dias antes de publicar.',
       );
+    const data = this.normalizeHomeFields(dto) as CreateBaseTripDto;
+    await this.assertUniqueSlug(data.slug);
     return this.prisma.baseTrip.create({
-      data: { ...dto, createdByAdminId: adminId },
+      data: { ...data, createdByAdminId: adminId },
     });
   }
 
@@ -71,7 +101,9 @@ export class BaseTripsService {
         );
       }
     }
-    return this.prisma.baseTrip.update({ where: { id }, data: dto });
+    const data = this.normalizeHomeFields(dto);
+    await this.assertUniqueSlug(data.slug, id);
+    return this.prisma.baseTrip.update({ where: { id }, data });
   }
 
   async removeBaseTrip(id: string) {

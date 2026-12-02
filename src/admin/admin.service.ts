@@ -44,6 +44,7 @@ export class AdminService {
           email: true,
           fullName: true,
           phone: true,
+          photoUrl: true,
           role: true,
           emailConfirmed: true,
           blockedAt: true,
