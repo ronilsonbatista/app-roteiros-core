@@ -13,16 +13,23 @@ export class ImageBankModule {
    */
   static register(): DynamicModule {
     const configured = Boolean(process.env.IMAGE_BANK_DATABASE_URL?.trim());
-    if (!configured) {
+    const isOpenApiGenerate = process.env.OPENAPI_GENERATE === 'true';
+    if (!configured && !isOpenApiGenerate) {
       return {
         module: ImageBankModule,
       };
     }
+    const prismaProvider = configured
+      ? ImageBankPrismaService
+      : {
+          provide: ImageBankPrismaService,
+          useValue: {},
+        };
     return {
       module: ImageBankModule,
       imports: [MediaModule],
       controllers: [ImageBankController, AdminImageBankController],
-      providers: [ImageBankPrismaService, ImageBankService],
+      providers: [prismaProvider, ImageBankService],
     };
   }
 }

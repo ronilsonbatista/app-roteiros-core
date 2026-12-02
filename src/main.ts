@@ -2,10 +2,11 @@ import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe, Logger } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { GlobalResponseInterceptor } from './common/interceptors/global-response.interceptor';
+import { createOpenApiDocument } from './common/swagger/swagger.config';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -60,7 +61,9 @@ async function bootstrap() {
       process.exit(1);
     }
     if (process.env.MEDIA_STORAGE_PROVIDER === 'local') {
-      logger.error('FATAL: MEDIA_STORAGE_PROVIDER=local é proibido em produção!');
+      logger.error(
+        'FATAL: MEDIA_STORAGE_PROVIDER=local é proibido em produção!',
+      );
       process.exit(1);
     }
     if (process.env.MEDIA_STORAGE_PROVIDER === 's3') {
@@ -132,13 +135,7 @@ async function bootstrap() {
     : process.env.SWAGGER_ENABLED !== 'false';
 
   if (enableSwagger) {
-    const config = new DocumentBuilder()
-      .setTitle('AppRoteiros API')
-      .setDescription('The AppRoteiros API description')
-      .setVersion('1.0')
-      .addBearerAuth()
-      .build();
-    const documentFactory = () => SwaggerModule.createDocument(app, config);
+    const documentFactory = () => createOpenApiDocument(app);
     SwaggerModule.setup('api', app, documentFactory);
   }
 

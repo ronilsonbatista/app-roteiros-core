@@ -17,7 +17,10 @@ import {
   ApiBearerAuth,
   ApiBody,
   ApiConsumes,
+  ApiCreatedResponse,
+  ApiOkResponse,
   ApiOperation,
+  ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -37,6 +40,13 @@ import {
   UpdateSpotImageDto,
   UploadSpotImageDto,
 } from './dto/image-bank.dto';
+import {
+  AdminDestinationDetailDto,
+  AdminDestinationListResponseDto,
+  AdminSpotImageDto,
+  CitySummaryDto,
+  DeletedImageBankRecordDto,
+} from './dto/image-bank-responses.dto';
 
 @ApiTags('Admin - Image Bank')
 @ApiBearerAuth()
@@ -50,6 +60,10 @@ export class AdminImageBankController {
   @ApiOperation({
     summary: 'Listar destinos do banco de imagens, inclusive rascunhos',
   })
+  @ApiOkResponse({
+    description: 'Lista paginada de destinos do banco de imagens',
+    type: AdminDestinationListResponseDto,
+  })
   listDestinations(@Query() query: AdminListQueryDto) {
     return this.imageBank.listAdminDestinations(query);
   }
@@ -60,6 +74,10 @@ export class AdminImageBankController {
     description:
       'Nasce DRAFT. Publique com PATCH depois de ter ao menos uma cidade publicada.',
   })
+  @ApiCreatedResponse({
+    description: 'Destino criado em rascunho',
+    type: AdminDestinationDetailDto,
+  })
   createDestination(@Body() dto: CreateDestinationDto) {
     return this.imageBank.createDestination(dto);
   }
@@ -68,6 +86,11 @@ export class AdminImageBankController {
   @ApiOperation({
     summary: 'Detalhe do destino com cidades, metadados e URL de leitura',
   })
+  @ApiOkResponse({
+    description: 'Detalhes completos do destino e suas cidades/fotos',
+    type: AdminDestinationDetailDto,
+  })
+  @ApiResponse({ status: 404, description: 'Destino não encontrado' })
   getDestination(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.imageBank.getAdminDestination(id);
   }
@@ -75,6 +98,14 @@ export class AdminImageBankController {
   @Patch('destinations/:id')
   @ApiOperation({
     summary: 'Atualizar destino, inclusive publicar ou despublicar',
+  })
+  @ApiOkResponse({
+    description: 'Destino atualizado',
+    type: AdminDestinationDetailDto,
+  })
+  @ApiResponse({
+    status: 422,
+    description: 'Publicação exige ao menos uma cidade publicada',
   })
   updateDestination(
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -85,6 +116,10 @@ export class AdminImageBankController {
 
   @Delete('destinations/:id')
   @ApiOperation({ summary: 'Apagar destino, cidades e objetos no storage' })
+  @ApiOkResponse({
+    description: 'Destino e imagens removidos',
+    type: DeletedImageBankRecordDto,
+  })
   deleteDestination(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.imageBank.deleteDestination(id);
   }
@@ -94,6 +129,10 @@ export class AdminImageBankController {
     summary: 'Criar cidade em rascunho',
     description:
       'Um destino pode ter várias cidades. O caso comum é uma. A cidade nasce DRAFT e pode ter menos de 5 imagens.',
+  })
+  @ApiCreatedResponse({
+    description: 'Cidade criada em rascunho',
+    type: CitySummaryDto,
   })
   createCity(
     @Param('destinationId', new ParseUUIDPipe()) destinationId: string,
@@ -108,6 +147,14 @@ export class AdminImageBankController {
     description:
       'status=PUBLISHED exige exatamente 5 imagens originais. Rascunho não tem esse mínimo.',
   })
+  @ApiOkResponse({
+    description: 'Cidade atualizada',
+    type: CitySummaryDto,
+  })
+  @ApiResponse({
+    status: 422,
+    description: 'Regras de publicação da cidade não satisfeitas',
+  })
   updateCity(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateCityDto,
@@ -117,6 +164,10 @@ export class AdminImageBankController {
 
   @Delete('cities/:id')
   @ApiOperation({ summary: 'Apagar cidade e os objetos das fotos' })
+  @ApiOkResponse({
+    description: 'Cidade e imagens removidas',
+    type: DeletedImageBankRecordDto,
+  })
   deleteCity(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.imageBank.deleteCity(id);
   }
@@ -140,6 +191,10 @@ export class AdminImageBankController {
       },
     },
   })
+  @ApiCreatedResponse({
+    description: 'Foto salva e URL de leitura gerada',
+    type: AdminSpotImageDto,
+  })
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
@@ -160,6 +215,10 @@ export class AdminImageBankController {
     description:
       'Não troca o arquivo. Para substituir a foto, reenvie o upload no mesmo sortOrder. Se a ordem já estiver ocupada, as duas fotos trocam de lugar.',
   })
+  @ApiOkResponse({
+    description: 'Metadados da foto atualizados',
+    type: AdminSpotImageDto,
+  })
   updateImage(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateSpotImageDto,
@@ -171,6 +230,14 @@ export class AdminImageBankController {
   @ApiOperation({
     summary: 'Remover foto de um rascunho',
     description: `Cidade publicada responde ${HttpStatus.CONFLICT} até ser despublicada.`,
+  })
+  @ApiOkResponse({
+    description: 'Foto removida do banco e do storage',
+    type: DeletedImageBankRecordDto,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Cidade publicada precisa manter 5 imagens',
   })
   deleteImage(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.imageBank.deleteImage(id);

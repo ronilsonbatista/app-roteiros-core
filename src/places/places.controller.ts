@@ -33,6 +33,10 @@ import {
   PlacesHotelsAutocompleteResponseDto,
 } from './dto/places-hotels-autocomplete.dto';
 import { PlacesHotelsSearchResponseDto } from './dto/places-hotels-search.dto';
+import {
+  PlaceDetailsDto,
+  PlaceSearchResultDto,
+} from './dto/place-details-response.dto';
 
 @ApiTags('Places - App')
 @Controller()
@@ -44,6 +48,11 @@ export class PlacesController {
   @Get('places/search')
   @ApiOperation({ summary: 'Buscar lugares (Google Places Text Search)' })
   @ApiQuery({ name: 'query', required: true, type: String })
+  @ApiResponse({
+    status: 200,
+    description: 'Lista de lugares encontrados no provedor',
+    type: [PlaceSearchResultDto],
+  })
   searchPlaces(@Query('query') query: string) {
     if (!query) return [];
     return this.placesService.searchPlaces(query);
@@ -112,10 +121,16 @@ export class PlacesController {
   @ApiTags('Places - App')
   @Get('places/:providerPlaceId')
   @ApiOperation({
-    summary: 'Obter detalhes de um lugar específico',
+    summary: 'Obter detalhes verificados de um lugar específico',
     description:
-      'Inclui name, formattedAddress, latitude, longitude — campos da tela de confirmação do hotel. Sem fotos (free-tier friendly).',
+      'Retorna PlaceDetails enriquecido (name, formattedAddress, latitude, longitude, rating, userRatingsTotal, openingHoursText, weekdayDescriptions, priceLevelDisplay, editorialSummary, photos e reviews).',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'Detalhes do lugar encontrados no provedor',
+    type: PlaceDetailsDto,
+  })
+  @ApiResponse({ status: 404, description: 'Local não encontrado no provedor' })
   getPlaceDetails(@Param('providerPlaceId') providerPlaceId: string) {
     return this.placesService.getPlaceDetails(providerPlaceId);
   }

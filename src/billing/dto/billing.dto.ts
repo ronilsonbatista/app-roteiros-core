@@ -114,7 +114,10 @@ export class CreateCouponDto {
   @Min(0.01)
   discountValue: number;
 
-  @ApiPropertyOptional({ enum: ProductType, default: ProductType.ITINERARY_FULL_ACCESS })
+  @ApiPropertyOptional({
+    enum: ProductType,
+    default: ProductType.ITINERARY_FULL_ACCESS,
+  })
   @IsEnum(ProductType)
   @IsOptional()
   productType?: ProductType;
@@ -482,12 +485,90 @@ export class PurchaseStatusResponseDto {
   @ApiProperty()
   status: string;
 
-  @ApiPropertyOptional()
-  paidAt?: Date;
+  @ApiPropertyOptional({ nullable: true, type: String, format: 'date-time' })
+  paidAt?: Date | null;
 
   @ApiProperty()
   premiumUnlocked: boolean;
 
   @ApiPropertyOptional({ type: PixDetailsDto })
   pixDetails?: PixDetailsDto;
+}
+
+export class BillingProductDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  description?: string | null;
+
+  @ApiProperty({ enum: ProductType })
+  type: ProductType;
+
+  @ApiProperty({ example: 99.9 })
+  price: number;
+
+  @ApiProperty({ example: 'BRL' })
+  currency: string;
+
+  @ApiProperty({ example: true })
+  active: boolean;
+}
+
+export class BillingPurchaseTripRefDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  title: string;
+}
+
+export class BillingPurchaseSummaryDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  userId: string;
+
+  @ApiProperty()
+  productId: string;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  tripId?: string | null;
+
+  @ApiProperty({ example: 'PAID' })
+  status: string;
+
+  @ApiProperty({ example: 99.9 })
+  amount: number;
+
+  @ApiPropertyOptional({ nullable: true, type: Number })
+  originalAmount?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, type: Number })
+  discountAmount?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, type: Number })
+  finalAmount?: number | null;
+
+  @ApiProperty({ example: 'BRL' })
+  currency: string;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  paymentMethod?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String, format: 'date-time' })
+  paidAt?: Date | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: Date;
+
+  @ApiPropertyOptional({ type: BillingProductDto })
+  product?: BillingProductDto;
+
+  @ApiPropertyOptional({ type: BillingPurchaseTripRefDto, nullable: true })
+  trip?: BillingPurchaseTripRefDto | null;
 }
