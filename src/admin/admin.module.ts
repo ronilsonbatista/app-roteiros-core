@@ -28,10 +28,13 @@ import { SystemService } from './system/system.service';
 import { SystemController } from './system/system.controller';
 import { CompanyExpensesService } from './company-expenses/company-expenses.service';
 import { CompanyExpensesController } from './company-expenses/company-expenses.controller';
+import { DestinationTipsService } from './destination-tips/destination-tips.service';
+import { DestinationTipsController } from './destination-tips/destination-tips.controller';
 import { EmailModule } from '../email/email.module';
+import { PlacesModule } from '../places/places.module';
 
 @Module({
-  imports: [BaseTripsModule, EmailModule, AiModule],
+  imports: [BaseTripsModule, EmailModule, AiModule, PlacesModule],
   providers: [
     ItineraryEditorService,
     AdminService,
@@ -43,6 +46,7 @@ import { EmailModule } from '../email/email.module';
     AiIntelligenceService,
     SystemService,
     CompanyExpensesService,
+    DestinationTipsService,
   ],
   controllers: [
     ItineraryEditorController,
@@ -58,6 +62,7 @@ import { EmailModule } from '../email/email.module';
     AiIntelligenceController,
     SystemController,
     CompanyExpensesController,
+    DestinationTipsController,
   ],
   exports: [
     AuditService,
@@ -67,6 +72,7 @@ import { EmailModule } from '../email/email.module';
     AiIntelligenceService,
     SystemService,
     CompanyExpensesService,
+    DestinationTipsService,
   ],
 })
 export class AdminModule {}

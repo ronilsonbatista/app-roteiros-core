@@ -4,6 +4,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { PlacesService } from '../places/places.service';
 import { CreateTripDto } from '../trips/dto/create-trip.dto';
 import { UpdateTripDto } from '../trips/dto/update-trip.dto';
 import { CreateTripDayDto } from '../trip-days/dto/create-trip-day.dto';
@@ -21,7 +22,10 @@ import {
 
 @Injectable()
 export class AdminTripsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private placesService: PlacesService,
+  ) {}
 
   async findAll(filters: {
     userId?: string;
@@ -260,12 +264,63 @@ export class AdminTripsService {
       throw new NotFoundException('Dia de viagem não encontrado');
     }
 
-    return this.prisma.itineraryItem.create({
+    let providerPlaceId = dto.providerPlaceId?.trim() || null;
+    let placeProvider = dto.placeProvider?.trim() || null;
+    let latitude = dto.latitude ?? null;
+    let longitude = dto.longitude ?? null;
+    let location = dto.location ?? null;
+    let googleMapsLink = dto.googleMapsLink ?? null;
+
+    if (providerPlaceId) {
+      try {
+        const details =
+          await this.placesService.getPlaceDetails(providerPlaceId);
+        if (details) {
+          providerPlaceId = details.providerPlaceId || providerPlaceId;
+          placeProvider = placeProvider || 'GOOGLE';
+          if (details.latitude != null && details.longitude != null) {
+            latitude = details.latitude;
+            longitude = details.longitude;
+          }
+          if (details.formattedAddress && !location) {
+            location = details.formattedAddress;
+          }
+          if (details.googleMapsUri && !googleMapsLink) {
+            googleMapsLink = details.googleMapsUri;
+          }
+        } else {
+          providerPlaceId = null;
+          placeProvider = null;
+        }
+      } catch {
+        providerPlaceId = null;
+        placeProvider = null;
+      }
+    }
+
+    const { providerPlaceId: _p, placeProvider: _pp, ...rest } = dto;
+    const item = await this.prisma.itineraryItem.create({
       data: {
-        ...dto,
+        ...rest,
+        location: location ?? undefined,
+        latitude: latitude ?? undefined,
+        longitude: longitude ?? undefined,
+        googleMapsLink: googleMapsLink ?? undefined,
+        providerPlaceId,
+        placeProvider,
         tripDayId,
+        isUserModified: dto.isUserModified ?? true,
       },
     });
+
+    await recalculateDayTransits(tripDayId, this.prisma);
+    await recalculateDayTimeLabels(tripDayId, this.prisma);
+
+    return (
+      (await this.prisma.itineraryItem.findUnique({
+        where: { id: item.id },
+      })) ?? item
+    );
   }
 
   async updateItineraryItem(itemId: string, dto: UpdateItineraryItemDto) {
@@ -368,8 +423,10 @@ export class AdminTripsService {
       throw new NotFoundException('Viagem não encontrada');
     }
 
+    const email = dto.email.toLowerCase().trim();
+
     const existing = await this.prisma.tripParticipant.findUnique({
-      where: { tripId_email: { tripId, email: dto.email } },
+      where: { tripId_email: { tripId, email } },
     });
     if (existing) {
       throw new BadRequestException('E-mail já convidado para esta viagem');
@@ -380,7 +437,7 @@ export class AdminTripsService {
     return this.prisma.tripParticipant.create({
       data: {
         tripId,
-        email: dto.email,
+        email,
         invitedById: trip.userId, // Definido como o dono da viagem para consistência do convite
         inviteToken,
       },

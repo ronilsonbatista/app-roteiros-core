@@ -10,13 +10,16 @@ describe('Separação entre viajantes e administradores', () => {
   };
   const service = new AdminService(prisma as never);
   beforeEach(() => jest.clearAllMocks());
-  it('filtra USER na consulta e no total, mesmo com busca', async () => {
+  it('filtra USER na consulta e no total, mesmo com busca, e seleciona photoUrl', async () => {
     await service.getUsers(1, 10, 'admin');
     expect(prisma.user.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
           role: Role.USER,
           OR: expect.any(Array),
+        }),
+        select: expect.objectContaining({
+          photoUrl: true,
         }),
       }),
     );

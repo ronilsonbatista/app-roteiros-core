@@ -14,6 +14,7 @@ import {
   ApiBearerAuth,
   ApiOperation,
   ApiQuery,
+  ApiResponse,
 } from '@nestjs/swagger';
 import { AdminTripsService } from './admin-trips.service';
 import { CreateTripDto } from '../trips/dto/create-trip.dto';
@@ -24,6 +25,13 @@ import { CreateItineraryItemDto } from '../itinerary/dto/create-itinerary-item.d
 import { UpdateItineraryItemDto } from '../itinerary/dto/update-itinerary-item.dto';
 import { ReorderItineraryItemDto } from '../itinerary/dto/reorder-itinerary-item.dto';
 import { InviteParticipantDto } from '../participants/dto/invite-participant.dto';
+import {
+  AdminTripDayResponseDto,
+  AdminTripItineraryItemResponseDto,
+  AdminTripParticipantResponseDto,
+  AdminTripResponseDto,
+  AdminTripsListResponseDto,
+} from './dto/admin-trips-response.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -63,6 +71,11 @@ export class AdminTripsController {
   })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiResponse({
+    status: 200,
+    description: 'Lista paginada de viagens',
+    type: AdminTripsListResponseDto,
+  })
   findAll(
     @Query('userId') userId?: string,
     @Query('destination') destination?: string,
@@ -92,6 +105,12 @@ export class AdminTripsController {
   @Get('trips/:id')
   @ApiTags('Admin - Trips')
   @ApiOperation({ summary: 'Detalhar viagem completa' })
+  @ApiResponse({
+    status: 200,
+    description: 'Detalhes completos da viagem',
+    type: AdminTripResponseDto,
+  })
+  @ApiResponse({ status: 404, description: 'Viagem não encontrada' })
   findOne(@Param('id') id: string) {
     return this.adminTripsService.findOne(id);
   }
@@ -99,6 +118,11 @@ export class AdminTripsController {
   @Post('users/:userId/trips')
   @ApiTags('Admin - Trips')
   @ApiOperation({ summary: 'Criar viagem para um usuário específico' })
+  @ApiResponse({
+    status: 201,
+    description: 'Viagem criada',
+    type: AdminTripResponseDto,
+  })
   create(@Param('userId') userId: string, @Body() dto: CreateTripDto) {
     return this.adminTripsService.create(userId, dto);
   }
@@ -106,6 +130,11 @@ export class AdminTripsController {
   @Patch('trips/:id')
   @ApiTags('Admin - Trips')
   @ApiOperation({ summary: 'Editar viagem como ADMIN' })
+  @ApiResponse({
+    status: 200,
+    description: 'Viagem atualizada',
+    type: AdminTripResponseDto,
+  })
   update(@Param('id') id: string, @Body() dto: UpdateTripDto) {
     return this.adminTripsService.update(id, dto);
   }
@@ -113,6 +142,11 @@ export class AdminTripsController {
   @Delete('trips/:id')
   @ApiTags('Admin - Trips')
   @ApiOperation({ summary: 'Excluir viagem como ADMIN' })
+  @ApiResponse({
+    status: 200,
+    description: 'Viagem removida',
+    type: AdminTripResponseDto,
+  })
   remove(@Param('id') id: string) {
     return this.adminTripsService.remove(id);
   }
@@ -124,6 +158,11 @@ export class AdminTripsController {
   @Post('trips/:tripId/days')
   @ApiTags('Admin - Itinerary Editor')
   @ApiOperation({ summary: 'Criar dia em uma viagem' })
+  @ApiResponse({
+    status: 201,
+    description: 'Dia criado',
+    type: AdminTripDayResponseDto,
+  })
   createDay(@Param('tripId') tripId: string, @Body() dto: CreateTripDayDto) {
     return this.adminTripsService.createDay(tripId, dto);
   }
@@ -131,6 +170,11 @@ export class AdminTripsController {
   @Patch('trip-days/:id')
   @ApiTags('Admin - Itinerary Editor')
   @ApiOperation({ summary: 'Editar dia de viagem' })
+  @ApiResponse({
+    status: 200,
+    description: 'Dia atualizado',
+    type: AdminTripDayResponseDto,
+  })
   updateDay(@Param('id') id: string, @Body() dto: UpdateTripDayDto) {
     return this.adminTripsService.updateDay(id, dto);
   }
@@ -138,13 +182,27 @@ export class AdminTripsController {
   @Delete('trip-days/:id')
   @ApiTags('Admin - Itinerary Editor')
   @ApiOperation({ summary: 'Excluir dia de viagem' })
+  @ApiResponse({
+    status: 200,
+    description: 'Dia removido',
+    type: AdminTripDayResponseDto,
+  })
   removeDay(@Param('id') id: string) {
     return this.adminTripsService.removeDay(id);
   }
 
   @Post('trip-days/:tripDayId/items')
   @ApiTags('Admin - Itinerary Editor')
-  @ApiOperation({ summary: 'Criar item no roteiro' })
+  @ApiOperation({
+    summary:
+      'Criar item no roteiro (valida providerPlaceId e recalcula trânsitos/horários)',
+  })
+  @ApiResponse({
+    status: 201,
+    description: 'Item criado com trânsitos e horários recalculados',
+    type: AdminTripItineraryItemResponseDto,
+  })
+  @ApiResponse({ status: 404, description: 'Dia de viagem não encontrado' })
   createItineraryItem(
     @Param('tripDayId') tripDayId: string,
     @Body() dto: CreateItineraryItemDto,
@@ -155,6 +213,11 @@ export class AdminTripsController {
   @Patch('itinerary-items/:id')
   @ApiTags('Admin - Itinerary Editor')
   @ApiOperation({ summary: 'Editar item no roteiro' })
+  @ApiResponse({
+    status: 200,
+    description: 'Item atualizado',
+    type: AdminTripItineraryItemResponseDto,
+  })
   updateItineraryItem(
     @Param('id') id: string,
     @Body() dto: UpdateItineraryItemDto,
@@ -165,6 +228,11 @@ export class AdminTripsController {
   @Delete('itinerary-items/:id')
   @ApiTags('Admin - Itinerary Editor')
   @ApiOperation({ summary: 'Excluir item no roteiro' })
+  @ApiResponse({
+    status: 200,
+    description: 'Item removido',
+    type: AdminTripItineraryItemResponseDto,
+  })
   removeItineraryItem(@Param('id') id: string) {
     return this.adminTripsService.removeItineraryItem(id);
   }
@@ -172,6 +240,11 @@ export class AdminTripsController {
   @Patch('itinerary-items/:id/reorder')
   @ApiTags('Admin - Itinerary Editor')
   @ApiOperation({ summary: 'Reordenar item no roteiro' })
+  @ApiResponse({
+    status: 200,
+    description: 'Item reordenado',
+    type: AdminTripItineraryItemResponseDto,
+  })
   reorderItineraryItem(
     @Param('id') id: string,
     @Body() dto: ReorderItineraryItemDto,
@@ -186,6 +259,11 @@ export class AdminTripsController {
   @Get('trips/:tripId/participants')
   @ApiTags('Admin - Participants & Premium')
   @ApiOperation({ summary: 'Listar participantes' })
+  @ApiResponse({
+    status: 200,
+    description: 'Lista de participantes da viagem',
+    type: [AdminTripParticipantResponseDto],
+  })
   findParticipants(@Param('tripId') tripId: string) {
     return this.adminTripsService.findParticipants(tripId);
   }
@@ -193,6 +271,11 @@ export class AdminTripsController {
   @Post('trips/:tripId/participants')
   @ApiTags('Admin - Participants & Premium')
   @ApiOperation({ summary: 'Adicionar/convidar participante' })
+  @ApiResponse({
+    status: 201,
+    description: 'Participante convidado (e-mail normalizado)',
+    type: AdminTripParticipantResponseDto,
+  })
   inviteParticipant(
     @Param('tripId') tripId: string,
     @Body() dto: InviteParticipantDto,
@@ -204,6 +287,11 @@ export class AdminTripsController {
   @Delete('trips/:tripId/participants/:participantId')
   @ApiTags('Admin - Participants & Premium')
   @ApiOperation({ summary: 'Remover participante' })
+  @ApiResponse({
+    status: 200,
+    description: 'Participante removido',
+    type: AdminTripParticipantResponseDto,
+  })
   removeParticipant(
     @Param('tripId') tripId: string,
     @Param('participantId') participantId: string,
@@ -214,6 +302,11 @@ export class AdminTripsController {
   @Patch('trips/:id/unlock-premium')
   @ApiTags('Admin - Participants & Premium')
   @ApiOperation({ summary: 'Liberar acesso premium a uma viagem' })
+  @ApiResponse({
+    status: 200,
+    description: 'Acesso premium liberado',
+    type: AdminTripResponseDto,
+  })
   unlockPremium(@Param('id') id: string) {
     return this.adminTripsService.unlockPremium(id);
   }
@@ -221,6 +314,11 @@ export class AdminTripsController {
   @Patch('trips/:id/lock-premium')
   @ApiTags('Admin - Participants & Premium')
   @ApiOperation({ summary: 'Bloquear/remover acesso premium a uma viagem' })
+  @ApiResponse({
+    status: 200,
+    description: 'Acesso premium removido',
+    type: AdminTripResponseDto,
+  })
   lockPremium(@Param('id') id: string) {
     return this.adminTripsService.lockPremium(id);
   }
