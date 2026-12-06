@@ -7,6 +7,11 @@ import {
 } from './ai-provider.interface';
 import { ItineraryCategory } from '@prisma/client';
 import OpenAI from 'openai';
+import {
+  alignGeneratedDaysToCalendar,
+  buildGuestDayCalendar,
+  resolveGuestJourneyDayCount,
+} from '../../planning/guest-journey-calendar';
 
 export function inferCurrency(destinationName?: string): string | null {
   const norm = (destinationName || '')
@@ -136,20 +141,7 @@ export class OpenAIProvider implements AIProvider {
   }
 
   private calculateGuestTotalDays(input: GenerateGuestItineraryInput): number {
-    let days = 0;
-    for (const d of input.destinations || []) {
-      if (d.numberOfDays && d.numberOfDays > 0) {
-        days += d.numberOfDays;
-      } else if (d.arrivalDate && d.departureDate) {
-        const start = new Date(d.arrivalDate).getTime();
-        const end = new Date(d.departureDate).getTime();
-        const diff = Math.ceil((end - start) / (1000 * 3600 * 24)) + 1;
-        days += Math.max(1, diff);
-      } else {
-        days += 3;
-      }
-    }
-    return Math.max(1, days || 3);
+    return Math.max(1, resolveGuestJourneyDayCount(input.destinations) || 3);
   }
 
   // ==========================================
@@ -227,8 +219,17 @@ export class OpenAIProvider implements AIProvider {
 
     const parsedData = JSON.parse(content);
     const totalDays = this.calculateGuestTotalDays(input);
-    const normalizedDays = this.normalizeDays(
+    const calendarAligned = alignGeneratedDaysToCalendar(
       parsedData.days || [],
+      input.destinations,
+    );
+    if (calendarAligned.length < totalDays) {
+      throw new BadRequestException(
+        `O roteiro Guest resultou em ${calendarAligned.length} dias, mas eram esperados ${totalDays}.`,
+      );
+    }
+    const normalizedDays = this.normalizeDays(
+      calendarAligned,
       primaryDest,
       totalDays,
     );
@@ -428,13 +429,21 @@ export class OpenAIProvider implements AIProvider {
     const allDays = chunkResults.flat();
     allDays.sort((a, b) => (a.dayNumber || 0) - (b.dayNumber || 0));
 
-    if (allDays.length !== totalDays) {
+    if (allDays.length < totalDays) {
       throw new BadRequestException(
         `O roteiro Guest resultou em ${allDays.length} dias, mas eram esperados ${totalDays}.`,
       );
     }
 
-    const normalizedDays = this.normalizeDays(allDays, primaryDest, totalDays);
+    const calendarAligned = alignGeneratedDaysToCalendar(
+      allDays,
+      input.destinations,
+    );
+    const normalizedDays = this.normalizeDays(
+      calendarAligned,
+      primaryDest,
+      totalDays,
+    );
 
     return {
       rawResponse: JSON.stringify({ days: normalizedDays }),
@@ -521,41 +530,51 @@ export class OpenAIProvider implements AIProvider {
     previousCity?: string;
   }> {
     const destinations = input.destinations || [];
-    if (destinations.length > 1) {
+    const calendar = buildGuestDayCalendar(destinations);
+
+    if (calendar.length > 0 && destinations.length > 1) {
       const chunks: any[] = [];
-      let currentDay = 1;
       let prevCity: string | undefined = undefined;
+      let rangeStart = 0;
 
-      for (let i = 0; i < destinations.length; i++) {
-        const dest = destinations[i];
-        let daysInCity = dest.numberOfDays || 3;
-        if (dest.arrivalDate && dest.departureDate) {
-          const s = new Date(dest.arrivalDate).getTime();
-          const e = new Date(dest.departureDate).getTime();
-          daysInCity = Math.max(1, Math.ceil((e - s) / (1000 * 3600 * 24)) + 1);
+      while (rangeStart < calendar.length) {
+        const city = calendar[rangeStart].destination;
+        let rangeEnd = rangeStart;
+        while (
+          rangeEnd + 1 < calendar.length &&
+          calendar[rangeEnd + 1].destination === city
+        ) {
+          rangeEnd += 1;
         }
-        const startDay = currentDay;
-        const endDay = Math.min(totalDays, currentDay + daysInCity - 1);
 
-        chunks.push({
-          startDay,
-          endDay,
-          city: dest.city || dest.name,
-          isFirst: i === 0,
-          isLast: i === destinations.length - 1 || endDay >= totalDays,
-          previousCity: prevCity,
-        });
+        // Keep chunk size manageable for the model (~3 days).
+        let cursor = rangeStart;
+        while (cursor <= rangeEnd) {
+          const startDay = calendar[cursor].dayNumber;
+          const endIdx = Math.min(cursor + 2, rangeEnd);
+          const endDay = calendar[endIdx].dayNumber;
+          chunks.push({
+            startDay,
+            endDay,
+            city,
+            isFirst: startDay === 1,
+            isLast: endDay === totalDays,
+            previousCity: prevCity,
+          });
+          cursor = endIdx + 1;
+        }
 
-        prevCity = dest.city || dest.name;
-        currentDay = endDay + 1;
-        if (currentDay > totalDays) break;
+        prevCity = city;
+        rangeStart = rangeEnd + 1;
       }
+
       return chunks;
     }
 
     const chunks: any[] = [];
     const chunkSize = 3;
     let day = 1;
+    const city = destinations[0]?.city || destinations[0]?.name || 'Destino';
 
     while (day <= totalDays) {
       const startDay = day;
@@ -563,7 +582,7 @@ export class OpenAIProvider implements AIProvider {
       chunks.push({
         startDay,
         endDay,
-        city: destinations[0]?.name || 'Destino',
+        city,
         isFirst: startDay === 1,
         isLast: endDay === totalDays,
       });

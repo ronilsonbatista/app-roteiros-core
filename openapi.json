@@ -2077,7 +2077,7 @@
     },
     "/places/hotels/autocomplete": {
       "get": {
-        "description": "Público (auth opcional). Google Places Autocomplete restrito a lodging. Sem fotos. Resposta envelopada ({ success, data, timestamp }). Rate limit: 60 req/min por IP. Após selecionar, use GET /places/:providerPlaceId e POST /trips/:id/accommodation.",
+        "description": "Público (auth opcional). Google Places Autocomplete restrito a lodging. Sem fotos. Requer bias: lat+lng e/ou providerPlaceId do destino (resolvido no Core). Sem bias retorna items=[] — não chama o provedor (evita default San José CA / US para q genérico). Envelope { success, data, timestamp }. Rate limit: 60 req/min por IP. Após selecionar, use GET /places/:providerPlaceId e POST /trips/:id/accommodation.",
         "operationId": "PlacesController_autocompleteHotels",
         "parameters": [
           {
@@ -2114,11 +2114,21 @@
             "name": "radiusMeters",
             "required": false,
             "in": "query",
-            "description": "Raio do locationBias em metros (padrão 50000; máx. 50000). Só aplica com lat+lng.",
+            "description": "Raio do locationBias em metros (padrão 50000; máx. 50000). Só aplica com lat+lng ou providerPlaceId resolvido.",
             "schema": {
               "default": 50000,
               "example": 50000,
               "type": "number"
+            }
+          },
+          {
+            "name": "providerPlaceId",
+            "required": false,
+            "in": "query",
+            "description": "Google Place ID do destino da viagem. Quando lat/lng não vêm no client, o Core resolve coordenadas via Place Details e aplica locationBias. Sem lat/lng e sem providerPlaceId a busca retorna items vazios (evita default enviesado do Google, ex. San José CA para q=Hotel).",
+            "schema": {
+              "example": "ChIJD7fiBh9u5kcRYJSMaMOCCwQ",
+              "type": "string"
             }
           }
         ],
@@ -2172,7 +2182,7 @@
     },
     "/places/hotels/search": {
       "get": {
-        "description": "Público (auth opcional). Google Places Text Search com includedType=lodging. Preferir GET /places/hotels/autocomplete no typeahead (SKU mais barato). Rate limit: 30 req/min por IP.",
+        "description": "Público (auth opcional). Google Places Text Search com includedType=lodging. Mesmo contrato de bias que autocomplete (lat+lng e/ou providerPlaceId); sem bias retorna items=[]. Preferir GET /places/hotels/autocomplete no typeahead (SKU mais barato). Rate limit: 30 req/min por IP.",
         "operationId": "PlacesController_searchHotels",
         "parameters": [
           {
@@ -2209,11 +2219,21 @@
             "name": "radiusMeters",
             "required": false,
             "in": "query",
-            "description": "Raio do locationBias em metros (padrão 50000; máx. 50000). Só aplica com lat+lng.",
+            "description": "Raio do locationBias em metros (padrão 50000; máx. 50000). Só aplica com lat+lng ou providerPlaceId resolvido.",
             "schema": {
               "default": 50000,
               "example": 50000,
               "type": "number"
+            }
+          },
+          {
+            "name": "providerPlaceId",
+            "required": false,
+            "in": "query",
+            "description": "Google Place ID do destino da viagem. Quando lat/lng não vêm no client, o Core resolve coordenadas via Place Details e aplica locationBias. Sem lat/lng e sem providerPlaceId a busca retorna items vazios (evita default enviesado do Google, ex. San José CA para q=Hotel).",
+            "schema": {
+              "example": "ChIJD7fiBh9u5kcRYJSMaMOCCwQ",
+              "type": "string"
             }
           }
         ],

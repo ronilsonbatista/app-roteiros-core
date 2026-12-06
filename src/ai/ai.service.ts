@@ -16,6 +16,10 @@ import {
   TicketStatus,
   TransitMode,
 } from '@prisma/client';
+import {
+  alignGeneratedDaysToCalendar,
+  resolveGuestJourneyDayCount,
+} from '../planning/guest-journey-calendar';
 
 @Injectable()
 export class AiService {
@@ -400,7 +404,22 @@ export class AiService {
       }
 
       const placeCache = new Map<string, any>();
-      const rawDays = aiResult.parsedData?.days || [];
+      const sourceDays = aiResult.parsedData?.days || [];
+      const expectedDays = this.calculateExpectedDays(destinations);
+
+      // Reject undersized model output before calendar align (align truncates extras only).
+      if (!sourceDays.length) {
+        throw new Error(
+          'Roteiro gerado incompleto: nenhum dia retornado pela IA.',
+        );
+      }
+      if (expectedDays > 0 && sourceDays.length < expectedDays) {
+        throw new Error(
+          `Roteiro gerado com número de dias divergente do pedido: esperado ${expectedDays}, recebido ${sourceDays.length}.`,
+        );
+      }
+
+      const rawDays = alignGeneratedDaysToCalendar(sourceDays, destinations);
 
       // Normalize itinerary and add Provenance metadata + Places & Transit enrichment
       const normalizedDays = await Promise.all(
@@ -475,17 +494,9 @@ export class AiService {
         }),
       );
 
-      const expectedDays = this.calculateExpectedDays(destinations);
-
       if (!normalizedDays || normalizedDays.length === 0) {
         throw new Error(
           'Roteiro gerado incompleto: nenhum dia retornado pela IA.',
-        );
-      }
-
-      if (expectedDays > 0 && normalizedDays.length !== expectedDays) {
-        throw new Error(
-          `Roteiro gerado com número de dias divergente do pedido: esperado ${expectedDays}, recebido ${normalizedDays.length}.`,
         );
       }
 
@@ -801,21 +812,6 @@ export class AiService {
   }
 
   private calculateExpectedDays(destinations: any[]): number {
-    let days = 0;
-    for (const d of destinations || []) {
-      if (d.numberOfDays && Number(d.numberOfDays) > 0) {
-        days += Number(d.numberOfDays);
-      } else if (d.days && Number(d.days) > 0) {
-        days += Number(d.days);
-      } else if (d.arrivalDate && d.departureDate) {
-        const start = new Date(d.arrivalDate).getTime();
-        const end = new Date(d.departureDate).getTime();
-        if (!isNaN(start) && !isNaN(end) && end >= start) {
-          const diff = Math.ceil((end - start) / (1000 * 3600 * 24)) + 1;
-          days += Math.max(1, diff);
-        }
-      }
-    }
-    return days;
+    return resolveGuestJourneyDayCount(destinations);
   }
 }

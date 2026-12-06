@@ -88,7 +88,7 @@ export class PlacesController {
   @ApiOperation({
     summary: 'Autocomplete de hospedagens (Adicionar hotel)',
     description:
-      'Público (auth opcional). Google Places Autocomplete restrito a lodging. Sem fotos. Resposta envelopada ({ success, data, timestamp }). Rate limit: 60 req/min por IP. Após selecionar, use GET /places/:providerPlaceId e POST /trips/:id/accommodation.',
+      'Público (auth opcional). Google Places Autocomplete restrito a lodging. Sem fotos. Requer bias: lat+lng e/ou providerPlaceId do destino (resolvido no Core). Sem bias retorna items=[] — não chama o provedor (evita default San José CA / US para q genérico). Envelope { success, data, timestamp }. Rate limit: 60 req/min por IP. Após selecionar, use GET /places/:providerPlaceId e POST /trips/:id/accommodation.',
   })
   @ApiResponse({ status: 200, type: PlacesHotelsAutocompleteResponseDto })
   autocompleteHotels(@Query() query: PlacesHotelsAutocompleteQueryDto) {
@@ -96,6 +96,7 @@ export class PlacesController {
       lat: query.lat,
       lng: query.lng,
       radiusMeters: query.radiusMeters,
+      providerPlaceId: query.providerPlaceId,
     });
   }
 
@@ -107,7 +108,7 @@ export class PlacesController {
   @ApiOperation({
     summary: 'Busca Text Search de hospedagens',
     description:
-      'Público (auth opcional). Google Places Text Search com includedType=lodging. Preferir GET /places/hotels/autocomplete no typeahead (SKU mais barato). Rate limit: 30 req/min por IP.',
+      'Público (auth opcional). Google Places Text Search com includedType=lodging. Mesmo contrato de bias que autocomplete (lat+lng e/ou providerPlaceId); sem bias retorna items=[]. Preferir GET /places/hotels/autocomplete no typeahead (SKU mais barato). Rate limit: 30 req/min por IP.',
   })
   @ApiResponse({ status: 200, type: PlacesHotelsSearchResponseDto })
   searchHotels(@Query() query: PlacesHotelsAutocompleteQueryDto) {
@@ -115,6 +116,7 @@ export class PlacesController {
       lat: query.lat,
       lng: query.lng,
       radiusMeters: query.radiusMeters,
+      providerPlaceId: query.providerPlaceId,
     });
   }
 
