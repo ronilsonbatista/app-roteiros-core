@@ -44,7 +44,7 @@ export class PlacesHotelsAutocompleteQueryDto {
 
   @ApiPropertyOptional({
     description:
-      'Raio do locationBias em metros (padrão 50000; máx. 50000). Só aplica com lat+lng.',
+      'Raio do locationBias em metros (padrão 50000; máx. 50000). Só aplica com lat+lng ou providerPlaceId resolvido.',
     example: 50000,
     default: 50000,
   })
@@ -54,6 +54,16 @@ export class PlacesHotelsAutocompleteQueryDto {
   @Min(1)
   @Max(50000)
   radiusMeters?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Google Place ID do destino da viagem. Quando lat/lng não vêm no client, o Core resolve coordenadas via Place Details e aplica locationBias. Sem lat/lng e sem providerPlaceId a busca retorna items vazios (evita default enviesado do Google, ex. San José CA para q=Hotel).',
+    example: 'ChIJD7fiBh9u5kcRYJSMaMOCCwQ',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(256)
+  providerPlaceId?: string;
 }
 
 export class PlaceHotelAutocompleteItemDto {

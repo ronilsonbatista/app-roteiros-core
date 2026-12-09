@@ -29,21 +29,53 @@ export class PlacesService {
     return this.placesProvider.searchPlaces(query);
   }
 
+  private async resolveHotelLocationBias(bias?: {
+    lat?: number;
+    lng?: number;
+    radiusMeters?: number;
+    providerPlaceId?: string;
+  }): Promise<
+    | { latitude: number; longitude: number; radiusMeters?: number }
+    | undefined
+  > {
+    if (bias?.lat != null && bias?.lng != null) {
+      return {
+        latitude: bias.lat,
+        longitude: bias.lng,
+        radiusMeters: bias.radiusMeters,
+      };
+    }
+
+    const placeId = bias?.providerPlaceId?.trim();
+    if (!placeId) return undefined;
+
+    const details = await this.getPlaceDetails(placeId);
+    if (details?.latitude == null || details?.longitude == null) {
+      return undefined;
+    }
+
+    return {
+      latitude: details.latitude,
+      longitude: details.longitude,
+      radiusMeters: bias?.radiusMeters,
+    };
+  }
+
   async searchHotels(
     rawQuery: string,
-    bias?: { lat?: number; lng?: number; radiusMeters?: number },
+    bias?: {
+      lat?: number;
+      lng?: number;
+      radiusMeters?: number;
+      providerPlaceId?: string;
+    },
   ) {
     const q = (rawQuery ?? '').trim();
     if (q.length < 2) return { items: [] };
 
-    const locationBias =
-      bias?.lat != null && bias?.lng != null
-        ? {
-            latitude: bias.lat,
-            longitude: bias.lng,
-            radiusMeters: bias.radiusMeters,
-          }
-        : undefined;
+    const locationBias = await this.resolveHotelLocationBias(bias);
+    // Sem bias o Google tende a devolver US (ex. San José CA) para q="Hotel".
+    if (!locationBias) return { items: [] };
 
     const places = await this.placesProvider.searchPlaces(q, {
       includedType: 'lodging',
@@ -65,19 +97,19 @@ export class PlacesService {
 
   async autocompleteHotels(
     rawQuery: string,
-    bias?: { lat?: number; lng?: number; radiusMeters?: number },
+    bias?: {
+      lat?: number;
+      lng?: number;
+      radiusMeters?: number;
+      providerPlaceId?: string;
+    },
   ) {
     const q = (rawQuery ?? '').trim();
     if (q.length < 2) return { items: [] };
 
-    const locationBias =
-      bias?.lat != null && bias?.lng != null
-        ? {
-            latitude: bias.lat,
-            longitude: bias.lng,
-            radiusMeters: bias.radiusMeters,
-          }
-        : undefined;
+    const locationBias = await this.resolveHotelLocationBias(bias);
+    // Contrato: bias obrigatório (lat/lng ou providerPlaceId). Sem bias → [].
+    if (!locationBias) return { items: [] };
 
     const predictions = await this.placesProvider.autocompleteHotels(
       q,

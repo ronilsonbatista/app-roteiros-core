@@ -452,6 +452,91 @@ describe('PlanningService', () => {
       ],
     };
 
+    it('CALENDAR ALIGN: preview totalDays/dates follow user span even if AI over-generated', async () => {
+      const inflated = {
+        days: Array.from({ length: 18 }, (_, i) => ({
+          dayNumber: i + 1,
+          date: `2026-10-${String((i % 28) + 1).padStart(2, '0')}`,
+          destination: 'Wrong',
+          title: `Dia ${i + 1}`,
+          description: '',
+          items:
+            i === 0
+              ? [
+                  {
+                    title: 'Louvre',
+                    category: ItineraryCategory.MUSEUM,
+                    period: 'Manhã',
+                    cost: 20,
+                    order: 1,
+                    sourceType: 'AI',
+                  },
+                ]
+              : [
+                  {
+                    title: `Secret ${i}`,
+                    category: ItineraryCategory.TOURIST_ATTRACTION,
+                    period: 'Tarde',
+                    cost: 10,
+                    order: 1,
+                    sourceType: 'AI',
+                  },
+                ],
+        })),
+      };
+
+      const readyJourney = {
+        id: 'journey-preview-calendar',
+        status: GuestJourneyStatus.PREVIEW_READY,
+        expiresAt: new Date(Date.now() + 100000),
+        destinations: [
+          {
+            name: 'Paris',
+            order: 1,
+            arrivalDate: '2026-12-10',
+            departureDate: '2026-12-15',
+          },
+          {
+            name: 'Amsterdã',
+            order: 2,
+            arrivalDate: '2026-12-15',
+            departureDate: '2026-12-20',
+          },
+          {
+            name: 'Londres',
+            order: 3,
+            arrivalDate: '2026-12-20',
+            departureDate: '2026-12-25',
+          },
+        ],
+        generatedItinerary: inflated,
+      };
+
+      prismaMock.product.findFirst.mockResolvedValue({
+        id: 'prod-full-access',
+        type: ProductType.ITINERARY_FULL_ACCESS,
+        name: 'Desbloqueio Completo 2GO',
+        price: 29.9,
+        currency: 'BRL',
+        active: true,
+      });
+
+      const result = await service.getPreview(
+        'journey-preview-calendar',
+        readyJourney,
+      );
+
+      expect(result.summary.totalDays).toBe(16);
+      expect(result.visibleDays).toHaveLength(1);
+      expect(result.lockedDays).toHaveLength(15);
+      expect(result.visibleDays[0].date).toBe('2026-12-10');
+      expect(result.visibleDays[0].destination).toBe('Paris');
+      expect(result.lockedDays[0].date).toBe('2026-12-11');
+      expect(result.unlockOffer.tier).toBe('FROM_13');
+      expect(result.unlockOffer.amount).toBe(139.9);
+      expect(result.unlockOffer.days).toBe(16);
+    });
+
     it('SERVER-SIDE ANTI-LEAKAGE: should return Day 1 visible and ZERO private activity content for locked days in JSON', async () => {
       const readyJourney = {
         id: 'journey-preview-123',

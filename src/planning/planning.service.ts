@@ -23,6 +23,10 @@ import { ClaimGuestJourneyResponseDto } from './dto/claim-guest-journey-response
 import { GuestJourneyStatus, ProductType, ItineraryCategory, TripStatus, TransitMode, TicketStatus } from '@prisma/client';
 import { AiService } from '../ai/ai.service';
 import { resolveTripPricing } from '../billing/trip-pricing';
+import {
+  alignGeneratedDaysToCalendar,
+  resolveGuestJourneyDayCount,
+} from './guest-journey-calendar';
 import * as crypto from 'crypto';
 
 @Injectable()
@@ -471,8 +475,14 @@ export class PlanningService {
       });
     }
 
-    const allDays: any[] = generatedItinerary.days;
     const destinations: any[] = (journey.destinations as any[]) || [];
+    // Align to user calendar so preview chips match requested month/year and
+    // totalDays does not reflect AI over-generation / transfer-day double count.
+    const allDays: any[] = alignGeneratedDaysToCalendar(
+      generatedItinerary.days,
+      destinations,
+    );
+    const calendarDayCount = resolveGuestJourneyDayCount(destinations);
 
     // Summary metadata
     const startDate = destinations[0]?.arrivalDate || undefined;
@@ -500,7 +510,8 @@ export class PlanningService {
       destinations,
       startDate,
       endDate,
-      totalDays: allDays.length,
+      totalDays:
+        calendarDayCount > 0 ? calendarDayCount : allDays.length,
       coverImageUrl,
     };
 
@@ -558,7 +569,9 @@ export class PlanningService {
       orderBy: { createdAt: 'desc' },
     });
 
-    const listPrice = resolveTripPricing(allDays.length);
+    const listPrice = resolveTripPricing(
+      calendarDayCount > 0 ? calendarDayCount : allDays.length,
+    );
 
     const unlockOffer = product
       ? {
@@ -787,18 +800,22 @@ export class PlanningService {
           },
         });
 
-        // Materialize Days & Items
+        // Materialize Days & Items (calendar-aligned length/dates)
+        const alignedDays = alignGeneratedDaysToCalendar(
+          generatedItinerary.days,
+          destinations,
+        );
         const usedDates = new Set<string>();
-        for (const [dayIdx, day] of generatedItinerary.days.entries()) {
+        for (const [dayIdx, day] of alignedDays.entries()) {
           const dayNumber = day.dayNumber || dayIdx + 1;
           let dayDate: Date | null = null;
-          if (startDate) {
-            const calc = new Date(startDate);
-            calc.setDate(calc.getDate() + (dayNumber - 1));
-            dayDate = calc;
-          } else if (day.date) {
-            const parsed = new Date(day.date);
+          if (day.date) {
+            const parsed = new Date(`${day.date}T00:00:00.000Z`);
             if (!isNaN(parsed.getTime())) dayDate = parsed;
+          } else if (startDate) {
+            const calc = new Date(startDate);
+            calc.setUTCDate(calc.getUTCDate() + (dayNumber - 1));
+            dayDate = calc;
           }
 
           if (dayDate) {
