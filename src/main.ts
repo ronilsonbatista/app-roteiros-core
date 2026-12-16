@@ -101,7 +101,13 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   // Security Headers
-  app.use(helmet());
+  // CORP cross-origin: Admin (e o app web) carregam /uploads e /media/file
+  // de outra origem. O default same-origin do Helmet bloqueia essas imagens.
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
 
   // CORS
   let corsOrigins: string[] | string = '*';
