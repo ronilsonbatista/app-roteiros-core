@@ -216,6 +216,55 @@ describe('AiService (Phase G3 AI Orchestration & Provenance)', () => {
       );
     });
 
+    it('should fail Capadócia 23–27 when AI returns 4 days instead of 5 inclusive days', async () => {
+      const mockJourney = {
+        id: 'journey-capadocia-short',
+        destinations: [
+          {
+            name: 'Capadócia',
+            arrivalDate: '2026-12-23',
+            departureDate: '2026-12-27',
+          },
+        ],
+      };
+
+      openAIProviderMock.generateGuestItinerary.mockResolvedValue({
+        provider: 'OPENAI',
+        model: 'gpt-4o-mini',
+        parsedData: {
+          days: [1, 2, 3, 4].map((dayNumber) => ({
+            dayNumber,
+            items: [{ title: `Atividade ${dayNumber}` }],
+          })),
+        },
+      });
+
+      await service.generateGuestItinerary(mockJourney);
+
+      expect(prismaMock.aIRequest.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            guestJourneyId: 'journey-capadocia-short',
+            status: 'FAILED',
+            errorMessage:
+              'Roteiro gerado com número de dias divergente do pedido: esperado 5, recebido 4.',
+          }),
+        }),
+      );
+      expect(prismaMock.guestJourney.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: 'journey-capadocia-short',
+            status: GuestJourneyStatus.GENERATING,
+          },
+          data: expect.objectContaining({
+            status: GuestJourneyStatus.FAILED,
+            generationErrorCode: 'OPENAI_ERROR',
+          }),
+        }),
+      );
+    });
+
     it('should fail and NOT become PREVIEW_READY if day count diverges from requested days', async () => {
       const mockJourney = {
         id: 'journey-divergent-days',

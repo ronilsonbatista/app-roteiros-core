@@ -195,52 +195,87 @@ export class OpenAIProvider implements AIProvider {
   ): Promise<AIProviderResult> {
     const prompt = this.buildGuestPrompt(input);
     const primaryDest = input.destinations?.[0]?.name || 'Destino';
-    this.logger.log(
-      `Calling OpenAI Guest (Single chunk) for ${primaryDest} with model ${this.model}`,
-    );
-
-    const response = await this.openai.chat.completions.create(
-      {
-        model: this.model,
-        messages: [
-          { role: 'system', content: this.getGuestSystemPrompt() },
-          { role: 'user', content: prompt },
-        ],
-        response_format: { type: 'json_object' },
-        temperature: 0.7,
-      },
-      { timeout: 90000, maxRetries: 1 },
-    );
-
-    const content = response.choices[0]?.message?.content;
-    if (!content) {
-      throw new BadRequestException('A OpenAI retornou uma resposta vazia.');
-    }
-
-    const parsedData = JSON.parse(content);
     const totalDays = this.calculateGuestTotalDays(input);
-    const calendarAligned = alignGeneratedDaysToCalendar(
-      parsedData.days || [],
-      input.destinations,
-    );
-    if (calendarAligned.length < totalDays) {
-      throw new BadRequestException(
-        `O roteiro Guest resultou em ${calendarAligned.length} dias, mas eram esperados ${totalDays}.`,
-      );
-    }
-    const normalizedDays = this.normalizeDays(
-      calendarAligned,
-      primaryDest,
-      totalDays,
+    const maxAttempts = 3;
+    this.logger.log(
+      `Calling OpenAI Guest (Single chunk) for ${primaryDest} (${totalDays} inclusive days) with model ${this.model}`,
     );
 
-    return {
-      rawResponse: content,
-      parsedData: { days: normalizedDays },
-      tokensUsed: response.usage?.total_tokens || 0,
-      model: response.model || this.model,
-      provider: 'OPENAI',
-    };
+    let tokensUsed = 0;
+    let lastModel = this.model;
+    let lastReceivedDays = 0;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const userPrompt =
+        attempt === 1
+          ? prompt
+          : `${prompt}\n\nATENÇÃO: a resposta anterior veio com ${lastReceivedDays} dias. O pedido é exatamente ${totalDays} dias inclusivos, da chegada até a partida. Gere exatamente ${totalDays} dias no JSON (dayNumber 1 até ${totalDays}). Não devolva apenas as noites.`;
+
+      const response = await this.openai.chat.completions.create(
+        {
+          model: this.model,
+          messages: [
+            { role: 'system', content: this.getGuestSystemPrompt() },
+            { role: 'user', content: userPrompt },
+          ],
+          response_format: { type: 'json_object' },
+          temperature: 0.7,
+        },
+        { timeout: 90000, maxRetries: 1 },
+      );
+
+      tokensUsed += response.usage?.total_tokens || 0;
+      lastModel = response.model || this.model;
+
+      const content = response.choices[0]?.message?.content;
+      if (!content) {
+        throw new BadRequestException('A OpenAI retornou uma resposta vazia.');
+      }
+
+      const parsedData = JSON.parse(content);
+      const rawDays = Array.isArray(parsedData.days) ? parsedData.days : [];
+      lastReceivedDays = rawDays.length;
+
+      // Count raw model days before calendar align, which pads missing slots.
+      if (rawDays.length < totalDays) {
+        this.logger.warn(
+          `Geração Guest curta devolveu ${rawDays.length} dias; eram esperados ${totalDays} (tentativa ${attempt}/${maxAttempts}).`,
+        );
+        if (attempt >= maxAttempts) {
+          throw new BadRequestException(
+            `O roteiro Guest resultou em ${rawDays.length} dias, mas eram esperados ${totalDays}.`,
+          );
+        }
+        continue;
+      }
+
+      const calendarAligned = alignGeneratedDaysToCalendar(
+        rawDays,
+        input.destinations,
+      );
+      if (calendarAligned.length < totalDays) {
+        throw new BadRequestException(
+          `O roteiro Guest resultou em ${calendarAligned.length} dias, mas eram esperados ${totalDays}.`,
+        );
+      }
+      const normalizedDays = this.normalizeDays(
+        calendarAligned,
+        primaryDest,
+        totalDays,
+      );
+
+      return {
+        rawResponse: content,
+        parsedData: { days: normalizedDays },
+        tokensUsed,
+        model: lastModel,
+        provider: 'OPENAI',
+      };
+    }
+
+    throw new BadRequestException(
+      `O roteiro Guest resultou em ${lastReceivedDays} dias, mas eram esperados ${totalDays}.`,
+    );
   }
 
   // ==========================================
@@ -856,6 +891,17 @@ Todos com timeLabel sequencial, duration em minutos, ${currencyInstruction}, e n
 
     const primaryDest = destinations[0]?.name || 'Destino';
     const localCurrency = inferCurrency(primaryDest);
+    const totalDays = this.calculateGuestTotalDays(input);
+    const calendar = buildGuestDayCalendar(destinations);
+    const arrivalDate =
+      destinations.map((d) => d.arrivalDate).filter(Boolean).sort()[0] ||
+      calendar[0]?.date;
+    const departureDate =
+      destinations
+        .map((d) => d.departureDate)
+        .filter(Boolean)
+        .sort()
+        .slice(-1)[0] || calendar[calendar.length - 1]?.date;
 
     let prompt = `Crie um roteiro completo e hiperdetalhado para os seguintes destinos:\n\n`;
 
@@ -867,6 +913,19 @@ Todos com timeLabel sequencial, duration em minutos, ${currencyInstruction}, e n
       if (d.departureDate)
         prompt += `   - Partida: ${d.departureDate}${d.departureTime ? ` às ${d.departureTime}` : ''}\n`;
     });
+
+    prompt += `\n### Duração inclusiva:\n`;
+    prompt += `- Total: exatamente ${totalDays} dias de calendário, da chegada até a partida, incluindo o dia de chegada e o dia de partida.\n`;
+    if (arrivalDate) prompt += `- Chegada: ${arrivalDate}\n`;
+    if (departureDate) prompt += `- Partida: ${departureDate}\n`;
+    prompt += `- Este total NÃO é o número de noites. Não omita o dia de partida.\n`;
+    if (calendar.length > 0 && calendar[0].date) {
+      prompt += `- Dias obrigatórios:\n`;
+      calendar.forEach((slot) => {
+        prompt += `  ${slot.dayNumber}. ${slot.date} — ${slot.destination}\n`;
+      });
+    }
+    prompt += `\n`;
 
     prompt += `\n### Viajantes:\n`;
     const parts: string[] = [];
@@ -933,7 +992,8 @@ Todos com timeLabel sequencial, duration em minutos, ${currencyInstruction}, e n
 1. Monte uma grade cronológica contínua HORA A HORA até o jantar (café da manhã, ≥3 atrações de manhã, almoço, ≥2 atrações de tarde e jantar obrigatório). O dia NÃO termina à tarde!
 2. Incorpore prioritariamente as atrações e restaurantes acima da Biblioteca 2GO (com seus nomes e endereços exatos).
 3. Para itens da Biblioteca 2GO, defina sourceType="BASE_TRIP" e sourceId="[id da biblioteca]". Para novos itens sugeridos pela IA, defina sourceType="AI", sourceId=null, providerPlaceId=null (SEM Place IDs inventados).
-4. Retorne a resposta exclusivamente no JSON estruturado com horários sequenciais realistas.`;
+4. Retorne a resposta exclusivamente no JSON estruturado com horários sequenciais realistas.
+5. Retorne exatamente ${totalDays} dias consecutivos no JSON (dayNumber 1 até ${totalDays}), cobrindo cada data da chegada até a partida, inclusive.`;
 
     return prompt;
   }
