@@ -43,6 +43,33 @@ describe('guest-journey-calendar', () => {
     ).toBe(7);
   });
 
+  it('resolveGuestJourneyDayCount counts Capadócia 23–27 as 5 inclusive days', () => {
+    expect(
+      resolveGuestJourneyDayCount([
+        {
+          name: 'Capadócia',
+          arrivalDate: '2026-12-23',
+          departureDate: '2026-12-27',
+        },
+      ]),
+    ).toBe(5);
+    expect(
+      buildGuestDayCalendar([
+        {
+          name: 'Capadócia',
+          arrivalDate: '2026-12-23',
+          departureDate: '2026-12-27',
+        },
+      ]).map((slot) => slot.date),
+    ).toEqual([
+      '2026-12-23',
+      '2026-12-24',
+      '2026-12-25',
+      '2026-12-26',
+      '2026-12-27',
+    ]);
+  });
+
   it('buildGuestDayCalendar stamps Dec dates and assigns transfer day to arriving city', () => {
     const slots = buildGuestDayCalendar(multiCityDec);
     expect(slots).toHaveLength(16);
