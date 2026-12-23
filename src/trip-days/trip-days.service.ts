@@ -14,6 +14,7 @@ import {
   recalculateDayTimeLabels,
 } from '../trips/itinerary-schedule.util';
 import { priceLevelToDisplay } from '../places/providers/places-provider.interface';
+import { toPrismaDateTime } from '../common/datetime/prisma-datetime';
 
 @Injectable()
 export class TripDaysService {
@@ -54,9 +55,14 @@ export class TripDaysService {
 
   async update(user: any, dayId: string, dto: UpdateTripDayDto) {
     await this.findOneWithAuth(user, dayId);
+    const { date, ...rest } = dto;
+    const data: Record<string, unknown> = { ...rest };
+    if (date !== undefined) {
+      data.date = toPrismaDateTime(date);
+    }
     return this.prisma.tripDay.update({
       where: { id: dayId },
-      data: dto,
+      data,
     });
   }
 

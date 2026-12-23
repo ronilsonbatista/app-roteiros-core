@@ -95,6 +95,37 @@ describe('AuthService', () => {
         service.requestOtp({ email: 'test@2go.com' }),
       ).rejects.toThrow(HttpException);
     });
+
+    it('should return 503 when the email provider fails', async () => {
+      prisma.authOtp.findFirst.mockResolvedValue(null);
+      prisma.authOtp.create.mockResolvedValue({ id: 'otp_123' });
+      emailService.sendOtpEmail.mockRejectedValue(
+        new Error('Falha no envio de e-mail transacional'),
+      );
+
+      await expect(
+        service.requestOtp({ email: 'test@2go.com' }),
+      ).rejects.toMatchObject({
+        status: 503,
+      });
+    });
+  });
+
+  describe('forgotPassword', () => {
+    it('should keep a generic success when the email provider fails', async () => {
+      usersService.findByEmail.mockResolvedValue({
+        id: 'user_123',
+        email: 'test@2go.com',
+      });
+      prisma.authOtp.findFirst.mockResolvedValue(null);
+      prisma.authOtp.create.mockResolvedValue({ id: 'otp_reset' });
+      emailService.sendOtpEmail.mockRejectedValue(
+        new Error('Falha no envio de e-mail transacional'),
+      );
+
+      const result = await service.forgotPassword({ email: 'test@2go.com' });
+      expect(result.success).toBe(true);
+    });
   });
 
   describe('verifyOtp', () => {

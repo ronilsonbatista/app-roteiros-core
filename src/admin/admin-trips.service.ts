@@ -19,6 +19,7 @@ import {
   recalculateDayTimeLabels,
   recalculateDayTransits,
 } from '../trips/itinerary-schedule.util';
+import { toPrismaDateTime } from '../common/datetime/prisma-datetime';
 
 @Injectable()
 export class AdminTripsService {
@@ -225,9 +226,11 @@ export class AdminTripsService {
       throw new NotFoundException('Viagem não encontrada');
     }
 
+    const { date, ...rest } = dto;
     return this.prisma.tripDay.create({
       data: {
-        ...dto,
+        ...rest,
+        date: date ? toPrismaDateTime(date) ?? undefined : undefined,
         tripId,
       },
     });
@@ -239,9 +242,15 @@ export class AdminTripsService {
       throw new NotFoundException('Dia de viagem não encontrado');
     }
 
+    const { date, ...rest } = dto;
+    const data: Record<string, unknown> = { ...rest };
+    if (date !== undefined) {
+      data.date = toPrismaDateTime(date);
+    }
+
     return this.prisma.tripDay.update({
       where: { id: dayId },
-      data: dto,
+      data,
     });
   }
 
