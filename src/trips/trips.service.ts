@@ -12,6 +12,7 @@ import { CreateTripDayDto } from '../trip-days/dto/create-trip-day.dto';
 import { isTripLocked } from './trips.util';
 import { Role } from '@prisma/client';
 import { recalculateDayTransits } from './itinerary-schedule.util';
+import { toPrismaDateTime } from '../common/datetime/prisma-datetime';
 
 @Injectable()
 export class TripsService {
@@ -21,9 +22,19 @@ export class TripsService {
   ) {}
 
   async create(userId: string, dto: CreateTripDto) {
+    const { startDate, endDate, arrivalDateTime, departureDateTime, ...rest } =
+      dto;
     return this.prisma.trip.create({
       data: {
-        ...dto,
+        ...rest,
+        startDate: startDate ? toPrismaDateTime(startDate) ?? undefined : undefined,
+        endDate: endDate ? toPrismaDateTime(endDate) ?? undefined : undefined,
+        arrivalDateTime: arrivalDateTime
+          ? toPrismaDateTime(arrivalDateTime) ?? undefined
+          : undefined,
+        departureDateTime: departureDateTime
+          ? toPrismaDateTime(departureDateTime) ?? undefined
+          : undefined,
         userId,
       },
     });
@@ -104,9 +115,24 @@ export class TripsService {
 
   async update(userId: string, tripId: string, dto: UpdateTripDto) {
     await this.findOne(userId, tripId, false); // verifica se existe e pertence ao user (apenas owner)
+    const { startDate, endDate, arrivalDateTime, departureDateTime, ...rest } =
+      dto;
+    const data: Record<string, unknown> = { ...rest };
+    if (startDate !== undefined) {
+      data.startDate = toPrismaDateTime(startDate);
+    }
+    if (endDate !== undefined) {
+      data.endDate = toPrismaDateTime(endDate);
+    }
+    if (arrivalDateTime !== undefined) {
+      data.arrivalDateTime = toPrismaDateTime(arrivalDateTime);
+    }
+    if (departureDateTime !== undefined) {
+      data.departureDateTime = toPrismaDateTime(departureDateTime);
+    }
     return this.prisma.trip.update({
       where: { id: tripId },
-      data: dto,
+      data,
     });
   }
 
@@ -119,9 +145,11 @@ export class TripsService {
 
   async createDay(userId: string, tripId: string, dto: CreateTripDayDto) {
     await this.findOne(userId, tripId, false); // apenas owner
+    const { date, ...rest } = dto;
     return this.prisma.tripDay.create({
       data: {
-        ...dto,
+        ...rest,
+        date: date ? toPrismaDateTime(date) ?? undefined : undefined,
         tripId,
       },
     });

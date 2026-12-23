@@ -242,11 +242,27 @@ export class AuthService {
       },
     });
 
-    await this.emailService.sendOtpEmail({
-      to: email,
-      code: rawCode,
-      expiresInMinutes,
-    });
+    try {
+      await this.emailService.sendOtpEmail({
+        to: email,
+        code: rawCode,
+        expiresInMinutes,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Falha ao enviar OTP para [${email}]: ${
+          error instanceof Error ? error.message : 'erro desconhecido'
+        }`,
+      );
+      throw new HttpException(
+        {
+          message:
+            'Não foi possível enviar o código de verificação. Tente novamente em instantes.',
+          code: AuthErrorCode.AUTH_EMAIL_SEND_FAILED,
+        },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
 
     return {
       success: true,
@@ -385,10 +401,18 @@ export class AuthService {
   async forgotPassword(dto: ForgotPasswordDto) {
     const user = await this.usersService.findByEmail(dto.email.toLowerCase().trim());
     if (user) {
-      await this.requestOtp({
-        email: user.email,
-        purpose: OtpPurpose.PASSWORD_RESET,
-      });
+      try {
+        await this.requestOtp({
+          email: user.email,
+          purpose: OtpPurpose.PASSWORD_RESET,
+        });
+      } catch (error) {
+        this.logger.error(
+          `Falha ao enviar redefinição de senha para [${user.email}]: ${
+            error instanceof Error ? error.message : 'erro desconhecido'
+          }`,
+        );
+      }
     }
 
     // Always return success to prevent email enumeration

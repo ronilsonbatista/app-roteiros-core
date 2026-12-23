@@ -208,6 +208,25 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
       expect(result.id).toBe('acc_1');
     });
 
+    it('should persist date-only trip dates as Date objects', async () => {
+      mockPrismaService.trip.create.mockResolvedValue({ id: 'trip_dates' });
+
+      await service.create('usr_owner_123', {
+        title: 'Paris',
+        destination: 'Paris',
+        startDate: '2027-08-01',
+        endDate: '2027-08-03',
+      });
+
+      expect(mockPrismaService.trip.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          startDate: new Date('2027-08-01T00:00:00.000Z'),
+          endDate: new Date('2027-08-03T00:00:00.000Z'),
+          userId: 'usr_owner_123',
+        }),
+      });
+    });
+
     it('should forbid non-owner non-admin from modifying accommodation', async () => {
       const mockTrip = {
         id: 'trip_acc_1',
