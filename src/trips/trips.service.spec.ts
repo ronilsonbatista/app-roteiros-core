@@ -233,6 +233,49 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
       expect(result.days[0].items[0].longitude).toBe(12.4922);
     });
 
+    it('repairs a day whose clock was clamped to 23:59', async () => {
+      const dinner = {
+        id: 'dinner',
+        title: 'Jantar',
+        category: 'RESTAURANT',
+        period: 'night',
+        order: 1,
+        duration: 120,
+        timeLabel: '23:59 - 23:59',
+        latitude: 41.89,
+        longitude: 12.49,
+        tripDayId: 'd1',
+      };
+      const trip = {
+        id: 'trip_clock_1',
+        userId: ownerUserId,
+        title: 'Roma',
+        destination: 'Roma',
+        premiumUnlockedAt: new Date(),
+        createdFromGuestJourneys: [],
+        purchases: [{ id: 'pur_1' }],
+        participants: [],
+        accommodation: null,
+        days: [{ id: 'd1', dayNumber: 1, items: [dinner] }],
+      };
+      mockPrismaService.trip.findUnique.mockResolvedValue(trip);
+      mockPrismaService.itineraryItem.findMany.mockImplementation(async () => [
+        { ...dinner },
+      ]);
+      mockPrismaService.itineraryItem.update.mockImplementation(
+        async ({ where, data }: { where: { id: string }; data: { timeLabel?: string } }) => {
+          if (where.id === dinner.id && data.timeLabel) {
+            dinner.timeLabel = data.timeLabel;
+          }
+          return { ...dinner, ...data };
+        },
+      );
+
+      const result = await service.findOne(ownerUserId, 'trip_clock_1');
+
+      expect(result.days[0].items[0].timeLabel).toBe('19:30 - 21:30');
+    });
+
     it('6. A stop pinned far from the trip is moved back to the destination', async () => {
       const trip = {
         id: 'trip_coords_far',

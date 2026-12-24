@@ -64,6 +64,32 @@ describe('ItineraryScheduleUtil', () => {
       });
     });
 
+    it('rebuilds a clock that was clamped to the end of the day', async () => {
+      const mockItems = [
+        {
+          id: 'dinner',
+          timeLabel: '23:59 - 23:59',
+          duration: 120,
+          transitDurationMinutes: 21,
+          category: 'RESTAURANT',
+          period: 'night',
+        },
+      ];
+      const prismaMock = {
+        itineraryItem: {
+          findMany: jest.fn().mockResolvedValue(mockItems),
+          update: jest.fn().mockResolvedValue({}),
+        },
+      } as any;
+
+      await recalculateDayTimeLabels('day-1', prismaMock);
+
+      expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith({
+        where: { id: 'dinner' },
+        data: { timeLabel: '19:30 - 21:30' },
+      });
+    });
+
     it('gives each reordered item the clock slot of its new position', async () => {
       const mockItems = [
         {

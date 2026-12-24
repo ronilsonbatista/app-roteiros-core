@@ -19,6 +19,46 @@ export function formatMinutesToTime(totalMinutes: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+const DAY_END_MINUTES = 24 * 60 - 1;
+
+/**
+ * A label clamped to 23:59 lost the real clock. Keeping it makes every later
+ * recalculation stay at the end of the day.
+ */
+export function isCollapsedTimeLabel(
+  timeLabel?: string | null,
+  duration?: number | null,
+): boolean {
+  if (!timeLabel || !timeLabel.includes('-')) return false;
+  const [startRaw, endRaw] = timeLabel.split('-');
+  const start = parseTimeToMinutes(startRaw);
+  const end = parseTimeToMinutes(endRaw);
+  const mins = duration && duration > 0 ? Number(duration) : 0;
+  if (start == null || mins <= 0) return false;
+  if (start >= DAY_END_MINUTES) return true;
+  return end != null && end < start;
+}
+
+function fallbackStartForItem(item: {
+  period?: string | null;
+  category?: string | null;
+}): number {
+  const period = String(item.period || '')
+    .trim()
+    .toLowerCase();
+  if (period === 'night' || period === 'evening' || period === 'noite') {
+    return 19 * 60 + 30;
+  }
+  if (period === 'afternoon' || period === 'tarde') return 14 * 60;
+  if (period === 'lunch' || period === 'almoco' || period === 'almoço') {
+    return 12 * 60 + 30;
+  }
+  const category = String(item.category || '').toUpperCase();
+  if (category === 'RESTAURANT' || category === 'BAR') return 19 * 60 + 30;
+  if (category === 'CAFE') return 9 * 60;
+  return 9 * 60;
+}
+
 export async function recalculateDayTransits(
   tripDayId: string,
   prisma: PrismaService,
@@ -116,15 +156,18 @@ export async function recalculateDayTimeLabels(
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    let startMin: number = currentMinutes != null ? currentMinutes : 9 * 60;
+    let startMin: number =
+      currentMinutes != null ? currentMinutes : fallbackStartForItem(item);
 
-    if (item.timeLabel && item.timeLabel.includes('-')) {
-      const parts = item.timeLabel.split('-');
-      const parsed = parseTimeToMinutes(parts[0]);
-      if (parsed != null) startMin = parsed;
-    } else if (item.timeLabel) {
-      const parsed = parseTimeToMinutes(item.timeLabel);
-      if (parsed != null) startMin = parsed;
+    if (!isCollapsedTimeLabel(item.timeLabel, item.duration)) {
+      if (item.timeLabel && item.timeLabel.includes('-')) {
+        const parts = item.timeLabel.split('-');
+        const parsed = parseTimeToMinutes(parts[0]);
+        if (parsed != null) startMin = parsed;
+      } else if (item.timeLabel) {
+        const parsed = parseTimeToMinutes(item.timeLabel);
+        if (parsed != null) startMin = parsed;
+      }
     }
 
     if (currentMinutes != null && startMin < currentMinutes) {

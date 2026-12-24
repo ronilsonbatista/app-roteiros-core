@@ -177,6 +177,21 @@ export class ItineraryService {
       where: { id: itemId },
     });
 
+    const remaining = await this.prisma.itineraryItem.findMany({
+      where: { tripDayId },
+      orderBy: [{ order: 'asc' }, { id: 'asc' }],
+    });
+    if (remaining.length) {
+      await this.prisma.$transaction(
+        remaining.map((candidate, index) =>
+          this.prisma.itineraryItem.update({
+            where: { id: candidate.id },
+            data: { order: index + 1 },
+          }),
+        ),
+      );
+    }
+
     await recalculateDayTransits(tripDayId, this.prisma);
     await recalculateDayTimeLabels(tripDayId, this.prisma);
 

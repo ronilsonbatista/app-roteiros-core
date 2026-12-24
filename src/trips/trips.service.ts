@@ -11,7 +11,11 @@ import { UpsertAccommodationDto } from './dto/upsert-accommodation.dto';
 import { CreateTripDayDto } from '../trip-days/dto/create-trip-day.dto';
 import { isTripLocked } from './trips.util';
 import { Role } from '@prisma/client';
-import { recalculateDayTransits } from './itinerary-schedule.util';
+import {
+  isCollapsedTimeLabel,
+  recalculateDayTimeLabels,
+  recalculateDayTransits,
+} from './itinerary-schedule.util';
 import { toPrismaDateTime } from '../common/datetime/prisma-datetime';
 import { weatherIconFromCode } from './trip-weather';
 import {
@@ -87,6 +91,7 @@ export class TripsService {
     }
 
     await this.fillMissingCoordinates(trip);
+    await this.repairCollapsedDayTimes(trip);
 
     // Check if this trip is a paid product trip subject to entitlement gating
     const isLocked = isTripLocked(trip);
@@ -119,6 +124,33 @@ export class TripsService {
     }
 
     return withGuestFlag(tripData);
+  }
+
+  private async repairCollapsedDayTimes(trip: {
+    days: Array<{
+      id: string;
+      items: Array<{
+        id: string;
+        timeLabel?: string | null;
+        duration?: number | null;
+      }>;
+    }>;
+  }) {
+    for (const day of trip.days || []) {
+      const collapsed = (day.items || []).some((item) =>
+        isCollapsedTimeLabel(item.timeLabel, item.duration),
+      );
+      if (!collapsed || !day.id) continue;
+      await recalculateDayTimeLabels(day.id, this.prisma);
+      const refreshed = await this.prisma.itineraryItem.findMany({
+        where: { tripDayId: day.id },
+        orderBy: { order: 'asc' },
+      });
+      const byId = new Map(refreshed.map((item) => [item.id, item.timeLabel]));
+      for (const item of day.items || []) {
+        if (byId.has(item.id)) item.timeLabel = byId.get(item.id) ?? item.timeLabel;
+      }
+    }
   }
 
   async getWeather(userId: string, tripId: string) {

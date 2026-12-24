@@ -262,6 +262,47 @@ describe('ItineraryService (Phase 3 Controls & Substitutions)', () => {
     });
   });
 
+  describe('remove', () => {
+    it('renumbers the remaining items after a delete', async () => {
+      const mockItem = {
+        id: 'item-1',
+        order: 1,
+        tripDayId: 'day-1',
+        tripDay: {
+          dayNumber: 1,
+          trip: { userId: 'user-1', createdFromGuestJourneys: [], purchases: [] },
+        },
+      };
+      prismaMock.itineraryItem.findUnique.mockResolvedValue(mockItem);
+      prismaMock.itineraryItem.delete.mockResolvedValue(mockItem);
+      prismaMock.itineraryItem.findMany.mockResolvedValue([
+        { id: 'item-2', order: 2, timeLabel: '12:00 - 13:00', duration: 60 },
+        { id: 'item-3', order: 3, timeLabel: '14:00 - 15:00', duration: 60 },
+      ]);
+      prismaMock.itineraryItem.update.mockImplementation(({ where, data }) =>
+        Promise.resolve({ id: where.id, ...data }),
+      );
+      prismaMock.tripDay.findUnique.mockResolvedValue({
+        id: 'day-1',
+        dayNumber: 1,
+        trip: { accommodation: null },
+        items: [],
+      });
+
+      const result = await service.remove({ userId: 'user-1' }, 'item-1');
+
+      expect(result).toEqual(mockItem);
+      expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith({
+        where: { id: 'item-2' },
+        data: { order: 1 },
+      });
+      expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith({
+        where: { id: 'item-3' },
+        data: { order: 2 },
+      });
+    });
+  });
+
   describe('getAlternatives & substitute (Swap Quota)', () => {
     it('should return alternatives from published base trips and Places with current quota', async () => {
       const mockItem = {
