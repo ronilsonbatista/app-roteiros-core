@@ -14,6 +14,11 @@ import { Role } from '@prisma/client';
 import { recalculateDayTransits } from './itinerary-schedule.util';
 import { toPrismaDateTime } from '../common/datetime/prisma-datetime';
 import { weatherIconFromCode } from './trip-weather';
+import {
+  isNearAnchor,
+  readCoord,
+  resolveAnchor,
+} from '../itinerary/place-anchor.util';
 
 @Injectable()
 export class TripsService {
@@ -373,6 +378,7 @@ export class TripsService {
   private async fillMissingCoordinates(trip: {
     destination: string;
     days: Array<{
+      id?: string;
       items: Array<{
         id: string;
         title: string;
@@ -395,9 +401,33 @@ export class TripsService {
     } | null;
   }) {
     const destination = String(trip.destination || '').trim();
+    const allItems = (trip.days || []).flatMap((day) => day.items || []);
+    let anchor = resolveAnchor(trip.accommodation, allItems);
+    if (!anchor && destination) {
+      try {
+        const hits = await this.placesService.searchPlaces(destination);
+        const hit = (hits || []).find((place) =>
+          readCoord(place?.latitude, place?.longitude),
+        );
+        anchor = hit ? readCoord(hit.latitude, hit.longitude) : null;
+      } catch {
+        anchor = null;
+      }
+    }
+    const bias = anchor
+      ? {
+          locationBias: {
+            latitude: anchor.latitude,
+            longitude: anchor.longitude,
+            radiusMeters: 50000,
+          },
+        }
+      : undefined;
+
     for (const day of trip.days || []) {
       for (const item of day.items || []) {
-        if (item.latitude != null && item.longitude != null) continue;
+        const current = readCoord(item.latitude, item.longitude);
+        if (current && isNearAnchor(current, anchor)) continue;
         if (item.category === 'TRANSPORT') continue;
         const query = [item.title, destination]
           .map((part) => String(part || '').trim())
@@ -418,10 +448,10 @@ export class TripsService {
                 item.providerPlaceId,
               );
               if (
-                details?.latitude != null &&
-                details?.longitude != null &&
-                !Number.isNaN(Number(details.latitude)) &&
-                !Number.isNaN(Number(details.longitude))
+                isNearAnchor(
+                  readCoord(details?.latitude, details?.longitude),
+                  anchor,
+                )
               ) {
                 hit = details;
               }
@@ -430,17 +460,26 @@ export class TripsService {
             }
           }
           if (!hit) {
-            const hits = await this.placesService.searchPlaces(query);
+            const hits = await this.placesService.searchPlaces(query, bias);
             hit =
-              (hits || []).find(
-                (place) =>
-                  place?.latitude != null &&
-                  place?.longitude != null &&
-                  !Number.isNaN(Number(place.latitude)) &&
-                  !Number.isNaN(Number(place.longitude)),
+              (hits || []).find((place) =>
+                isNearAnchor(
+                  readCoord(place?.latitude, place?.longitude),
+                  anchor,
+                ),
               ) || null;
           }
-          if (!hit) continue;
+          if (!hit) {
+            if (current && anchor && !isNearAnchor(current, anchor)) {
+              await this.prisma.itineraryItem.update({
+                where: { id: item.id },
+                data: { latitude: null, longitude: null },
+              });
+              item.latitude = null;
+              item.longitude = null;
+            }
+            continue;
+          }
           const latitude = Number(hit.latitude);
           const longitude = Number(hit.longitude);
           const providerPlaceId =
@@ -486,9 +525,9 @@ export class TripsService {
         .filter(Boolean)
         .join(', ');
       try {
-        const hits = await this.placesService.searchPlaces(query);
-        const hit = (hits || []).find(
-          (place) => place?.latitude != null && place?.longitude != null,
+        const hits = await this.placesService.searchPlaces(query, bias);
+        const hit = (hits || []).find((place) =>
+          isNearAnchor(readCoord(place?.latitude, place?.longitude), anchor),
         );
         if (hit) {
           const latitude = Number(hit.latitude);
@@ -506,6 +545,15 @@ export class TripsService {
         }
       } catch {
         // Hospedagem sem coordenada continua fora do mapa.
+      }
+    }
+
+    for (const day of trip.days || []) {
+      if (!day.id) continue;
+      try {
+        await recalculateDayTransits(day.id, this.prisma);
+      } catch {
+        // O deslocamento antigo permanece se o recálculo falhar.
       }
     }
   }

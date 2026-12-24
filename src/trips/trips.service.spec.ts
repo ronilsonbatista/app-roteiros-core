@@ -231,6 +231,81 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
       expect(result.days[0].items[0].latitude).toBe(41.8902);
       expect(result.days[0].items[0].longitude).toBe(12.4922);
     });
+
+    it('6. A stop pinned far from the trip is moved back to the destination', async () => {
+      const trip = {
+        id: 'trip_coords_far',
+        userId: ownerUserId,
+        title: 'Roma',
+        destination: 'Roma',
+        premiumUnlockedAt: null,
+        createdFromGuestJourneys: [],
+        purchases: [],
+        participants: [],
+        accommodation: {
+          id: 'stay-1',
+          name: 'Hotel Artemide',
+          address: 'Via Nazionale',
+          latitude: 41.9028,
+          longitude: 12.4964,
+          providerPlaceId: null,
+        },
+        days: [
+          {
+            id: 'd1',
+            dayNumber: 1,
+            items: [
+              {
+                id: 'item_cafe',
+                title: 'D’Angelo Caffè',
+                category: 'CAFE',
+                latitude: 41.9,
+                longitude: 12.48,
+                location: 'Roma',
+                providerPlaceId: null,
+                placeProvider: null,
+                googleMapsLink: null,
+              },
+              {
+                id: 'item_far',
+                title: 'ROMA RISTORANTE',
+                category: 'RESTAURANT',
+                latitude: 40.7128,
+                longitude: -74.006,
+                location: null,
+                providerPlaceId: null,
+                placeProvider: null,
+                googleMapsLink: null,
+              },
+            ],
+          },
+        ],
+      };
+      mockPrismaService.trip.findUnique.mockResolvedValue(trip);
+      placesServiceMock.searchPlaces.mockResolvedValue([
+        {
+          latitude: 41.895,
+          longitude: 12.47,
+          providerPlaceId: 'place-roma-ristorante',
+          formattedAddress: 'Roma',
+          googleMapsUri: 'https://maps.google.com/?cid=2',
+        },
+      ]);
+
+      const result = await service.findOne(ownerUserId, 'trip_coords_far');
+
+      expect(mockPrismaService.itineraryItem.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'item_far' },
+          data: expect.objectContaining({
+            latitude: 41.895,
+            longitude: 12.47,
+          }),
+        }),
+      );
+      expect(result.days[0].items[1].latitude).toBe(41.895);
+      expect(result.days[0].items[1].longitude).toBe(12.47);
+    });
   });
 
   describe('Trip Accommodation Management (Phase 3)', () => {

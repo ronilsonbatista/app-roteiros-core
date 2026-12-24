@@ -471,6 +471,73 @@ describe('ItineraryService (Phase 3 Controls & Substitutions)', () => {
       });
     });
 
+    it('replaces a far-away substitute with a place near the trip', async () => {
+      const mockItem = {
+        id: 'item-swap-1',
+        title: 'Almoço',
+        location: 'Roma',
+        tripDayId: 'day-1',
+        tripDay: {
+          id: 'day-1',
+          dayNumber: 1,
+          trip: {
+            id: 'trip-1',
+            userId: 'user-1',
+            destination: 'Roma',
+            allowedSwapsCount: 4,
+            usedSwapsCount: 0,
+            accommodation: {
+              latitude: 41.9028,
+              longitude: 12.4964,
+            },
+            createdFromGuestJourneys: [],
+            purchases: [],
+          },
+        },
+      };
+      prismaMock.itineraryItem.findUnique.mockResolvedValue(mockItem);
+      prismaMock.tripDay.findUnique.mockResolvedValue({
+        id: 'day-1',
+        dayNumber: 1,
+        trip: { accommodation: null },
+        items: [],
+      });
+      prismaMock.itineraryItem.findMany.mockResolvedValue([]);
+      placesServiceMock.getPlaceDetails.mockResolvedValue({
+        providerPlaceId: 'place-far',
+        latitude: 40.7128,
+        longitude: -74.006,
+        formattedAddress: 'New York',
+      });
+      placesServiceMock.searchPlaces.mockResolvedValue([
+        {
+          name: 'ROMA RISTORANTE',
+          latitude: 41.895,
+          longitude: 12.47,
+          providerPlaceId: 'place-roma',
+          formattedAddress: 'Roma',
+        },
+      ]);
+
+      await service.substitute({ userId: 'user-1' }, 'item-swap-1', {
+        title: 'ROMA RISTORANTE',
+        category: ItineraryCategory.RESTAURANT,
+        providerPlaceId: 'place-far',
+        latitude: 40.7128,
+        longitude: -74.006,
+      });
+
+      expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'item-swap-1' },
+          data: expect.objectContaining({
+            latitude: 41.895,
+            longitude: 12.47,
+          }),
+        }),
+      );
+    });
+
     it('should reject substitution when quota is exhausted', async () => {
       const mockItem = {
         id: 'item-swap-exhausted',
