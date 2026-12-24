@@ -650,6 +650,26 @@ export class ItineraryService {
     };
   }
 
+  private async searchNearbyPlace(query: string, anchor: PlaceCoord | null) {
+    if (!query) return null;
+    const attempts = anchor ? [this.biasFor(anchor), undefined] : [undefined];
+    for (const opts of attempts) {
+      try {
+        const hits = await this.placesService.searchPlaces(query, opts);
+        const hit = (hits || []).find((place) => {
+          const coord = readCoord(place?.latitude, place?.longitude);
+          if (!coord) return false;
+          if (!anchor) return true;
+          return isNearAnchor(coord, anchor);
+        });
+        if (hit) return hit;
+      } catch {
+        // Sem viés, a busca ainda pode achar o lugar do destino.
+      }
+    }
+    return null;
+  }
+
   private biasFor(anchor: PlaceCoord | null) {
     if (!anchor) return undefined;
     return {
@@ -706,12 +726,7 @@ export class ItineraryService {
           .filter(Boolean)
           .join(', ');
         try {
-          const hits = query
-            ? await this.placesService.searchPlaces(query, this.biasFor(anchor))
-            : [];
-          const hit = (hits || []).find((place) =>
-            isNearAnchor(readCoord(place?.latitude, place?.longitude), anchor),
-          );
+          const hit = await this.searchNearbyPlace(query, anchor);
           if (hit) {
             coord = readCoord(hit.latitude, hit.longitude);
             candidate = {
@@ -767,25 +782,15 @@ export class ItineraryService {
       .map((part) => String(part || '').trim())
       .filter(Boolean)
       .join(', ');
-    try {
-      const hits = query
-        ? await this.placesService.searchPlaces(query, this.biasFor(anchor))
-        : [];
-      const hit = (hits || []).find((place) =>
-        isNearAnchor(readCoord(place?.latitude, place?.longitude), anchor),
-      );
-      if (hit) {
-        const coord = readCoord(hit.latitude, hit.longitude);
-        return {
-          latitude: coord?.latitude ?? null,
-          longitude: coord?.longitude ?? null,
-          location: input.location || hit.formattedAddress || null,
-          providerPlaceId:
-            input.providerPlaceId || hit.providerPlaceId || null,
-        };
-      }
-    } catch {
-      // Sem um ponto perto do destino, o item fica sem coordenada.
+    const hit = await this.searchNearbyPlace(query, anchor);
+    if (hit) {
+      const coord = readCoord(hit.latitude, hit.longitude);
+      return {
+        latitude: coord?.latitude ?? null,
+        longitude: coord?.longitude ?? null,
+        location: input.location || hit.formattedAddress || null,
+        providerPlaceId: input.providerPlaceId || hit.providerPlaceId || null,
+      };
     }
 
     return {

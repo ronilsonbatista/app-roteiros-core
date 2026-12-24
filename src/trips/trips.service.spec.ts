@@ -306,6 +306,66 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
       expect(result.days[0].items[1].latitude).toBe(41.895);
       expect(result.days[0].items[1].longitude).toBe(12.47);
     });
+
+    it('7. A far stop is repaired when the biased Places search fails', async () => {
+      const trip = {
+        id: 'trip_coords_retry',
+        userId: ownerUserId,
+        title: 'Roma',
+        destination: 'Roma',
+        premiumUnlockedAt: null,
+        createdFromGuestJourneys: [],
+        purchases: [],
+        participants: [],
+        accommodation: {
+          id: 'stay-1',
+          name: 'Hotel Artemide',
+          address: 'Via Nazionale',
+          latitude: 41.9028,
+          longitude: 12.4964,
+          providerPlaceId: null,
+        },
+        days: [
+          {
+            id: 'd1',
+            dayNumber: 1,
+            items: [
+              {
+                id: 'item_far_retry',
+                title: 'ROMA RISTORANTE',
+                category: 'RESTAURANT',
+                latitude: 40.7128,
+                longitude: -74.006,
+                location: null,
+                providerPlaceId: null,
+                placeProvider: null,
+                googleMapsLink: null,
+              },
+            ],
+          },
+        ],
+      };
+      mockPrismaService.trip.findUnique.mockResolvedValue(trip);
+      placesServiceMock.searchPlaces.mockImplementation(
+        async (_query: string, opts?: { locationBias?: unknown }) => {
+          if (opts?.locationBias) {
+            throw new Error('bias rejected');
+          }
+          return [
+            {
+              latitude: 41.895,
+              longitude: 12.47,
+              providerPlaceId: 'place-roma-ristorante',
+              formattedAddress: 'Roma',
+            },
+          ];
+        },
+      );
+
+      const result = await service.findOne(ownerUserId, 'trip_coords_retry');
+      expect(result.days[0].items[0].latitude).toBe(41.895);
+      expect(result.days[0].items[0].longitude).toBe(12.47);
+    });
   });
 
   describe('Trip Accommodation Management (Phase 3)', () => {

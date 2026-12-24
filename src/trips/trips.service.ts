@@ -375,6 +375,37 @@ export class TripsService {
    * Existing itineraries can reach the map with empty coordinates.
    * Look the place up once, persist it, and return the filled item.
    */
+  private async searchNearbyPlace(
+    query: string,
+    anchor: { latitude: number; longitude: number } | null,
+    bias:
+      | {
+          locationBias: {
+            latitude: number;
+            longitude: number;
+            radiusMeters: number;
+          };
+        }
+      | undefined,
+  ) {
+    const attempts = bias ? [bias, undefined] : [undefined];
+    for (const opts of attempts) {
+      try {
+        const hits = await this.placesService.searchPlaces(query, opts);
+        const hit = (hits || []).find((place) => {
+          const coord = readCoord(place?.latitude, place?.longitude);
+          if (!coord) return false;
+          if (!anchor) return true;
+          return isNearAnchor(coord, anchor);
+        });
+        if (hit) return hit;
+      } catch {
+        // Tenta de novo sem o viés de mapa.
+      }
+    }
+    return null;
+  }
+
   private async fillMissingCoordinates(trip: {
     destination: string;
     days: Array<{
@@ -427,7 +458,7 @@ export class TripsService {
     for (const day of trip.days || []) {
       for (const item of day.items || []) {
         const current = readCoord(item.latitude, item.longitude);
-        if (current && isNearAnchor(current, anchor)) continue;
+        if (current && anchor && isNearAnchor(current, anchor)) continue;
         if (item.category === 'TRANSPORT') continue;
         const query = [item.title, destination]
           .map((part) => String(part || '').trim())
@@ -442,7 +473,7 @@ export class TripsService {
             formattedAddress?: string | null;
             googleMapsUri?: string | null;
           } | null = null;
-          if (item.providerPlaceId) {
+          if (item.providerPlaceId && anchor) {
             try {
               const details = await this.placesService.getPlaceDetails(
                 item.providerPlaceId,
@@ -460,14 +491,7 @@ export class TripsService {
             }
           }
           if (!hit) {
-            const hits = await this.placesService.searchPlaces(query, bias);
-            hit =
-              (hits || []).find((place) =>
-                isNearAnchor(
-                  readCoord(place?.latitude, place?.longitude),
-                  anchor,
-                ),
-              ) || null;
+            hit = await this.searchNearbyPlace(query, anchor, bias);
           }
           if (!hit) {
             if (current && anchor && !isNearAnchor(current, anchor)) {
