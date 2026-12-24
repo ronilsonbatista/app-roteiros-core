@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MediaService } from './media.service';
 import { MediaController } from './media.controller';
 import { MediaPublicController } from './media-public.controller';
+import { FallbackMediaStorageProvider } from './providers/fallback-media-storage.provider';
 import { LocalMediaStorageProvider } from './providers/local-media-storage.provider';
 import { S3MediaStorageProvider } from './providers/s3-media-storage.provider';
 import { MediaStorageProvider } from './providers/media-storage.interface';
@@ -20,7 +21,7 @@ import { MediaStorageProvider } from './providers/media-storage.interface';
       ) => {
         const providerType = process.env.MEDIA_STORAGE_PROVIDER;
         if (providerType === 's3') {
-          return s3Provider;
+          return new FallbackMediaStorageProvider(s3Provider, localProvider);
         }
         return localProvider;
       },
