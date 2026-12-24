@@ -423,6 +423,51 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
       });
     });
 
+    it('should geocode a manual address that arrives without coordinates', async () => {
+      mockPrismaService.trip.findUnique.mockResolvedValue({
+        id: 'trip_acc_1',
+        userId: 'owner_user',
+        destination: 'Roma',
+      });
+      placesServiceMock.searchPlaces.mockResolvedValue([
+        {
+          providerPlaceId: 'manual-place',
+          name: 'Via Nazionale',
+          formattedAddress: 'Via Nazionale, 22, Roma',
+          latitude: 41.901,
+          longitude: 12.494,
+        },
+      ]);
+      mockPrismaService.tripAccommodation.upsert.mockResolvedValue({
+        id: 'acc_manual',
+        latitude: 41.901,
+        longitude: 12.494,
+      });
+      mockPrismaService.tripDay.findFirst.mockResolvedValue(null);
+
+      await service.upsertAccommodation(
+        { userId: 'owner_user' },
+        'trip_acc_1',
+        {
+          name: 'Via Nazionale',
+          address: 'Via Nazionale, 22 · Centro · 00184',
+          neighborhood: 'Centro',
+          zipCode: '00184',
+        },
+      );
+
+      expect(placesServiceMock.searchPlaces).toHaveBeenCalled();
+      expect(mockPrismaService.tripAccommodation.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            latitude: 41.901,
+            longitude: 12.494,
+            providerPlaceId: 'manual-place',
+          }),
+        }),
+      );
+    });
+
     it('should forbid non-owner non-admin from modifying accommodation', async () => {
       const mockTrip = {
         id: 'trip_acc_1',

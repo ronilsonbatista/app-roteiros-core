@@ -289,6 +289,41 @@ export class TripsService {
       }
     }
 
+    // Manual addresses arrive without coordinates. Resolve them so the map,
+    // directions and day transit can use the saved lodging.
+    if (latitude == null || longitude == null) {
+      const query = [
+        dto.name,
+        address,
+        dto.neighborhood,
+        dto.zipCode,
+        trip.destination,
+      ]
+        .map((part) => String(part || '').trim())
+        .filter(Boolean)
+        .join(', ');
+      if (query) {
+        try {
+          const hits = await this.placesService.searchPlaces(query);
+          const hit = (hits || []).find(
+            (place) => place?.latitude != null && place?.longitude != null,
+          );
+          if (hit?.latitude != null && hit?.longitude != null) {
+            latitude = Number(hit.latitude);
+            longitude = Number(hit.longitude);
+            if (!validatedPlaceId && hit.providerPlaceId) {
+              validatedPlaceId = hit.providerPlaceId;
+            }
+            if (!address && hit.formattedAddress) {
+              address = hit.formattedAddress;
+            }
+          }
+        } catch {
+          // Keep the typed address when geocoding is unavailable.
+        }
+      }
+    }
+
     const accommodation = await this.prisma.tripAccommodation.upsert({
       where: { tripId },
       create: {
