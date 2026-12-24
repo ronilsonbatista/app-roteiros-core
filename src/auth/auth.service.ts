@@ -20,6 +20,13 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ParticipantsService } from '../participants/participants.service';
 import { OtpPurpose } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import {
+  TEMPORARY_EMAIL_OUTAGE_AUTH_BYPASS_NOTE,
+  TEMPORARY_EMAIL_OUTAGE_OTP_CODE,
+  isTemporaryEmailOutageAuthBypassEnabled,
+  isTemporaryTestOtpCode,
+  isTemporaryTestPassword,
+} from './temporary-email-outage-auth';
 
 @Injectable()
 export class AuthService {
@@ -82,17 +89,23 @@ export class AuthService {
       );
     }
 
-    if (!user.passwordHash) {
+    // TEMPORÁRIO: em produção, senha só com zeros entra enquanto o e-mail não sai.
+    // Remover este desvio quando o Resend voltar a enviar.
+    const temporaryZerosPassword =
+      isTemporaryEmailOutageAuthBypassEnabled() &&
+      isTemporaryTestPassword(dto.password);
+
+    if (!user.passwordHash && !temporaryZerosPassword) {
       throw new HttpException(
         { message: 'Esta conta utiliza login por código OTP.', code: AuthErrorCode.AUTH_CREDENTIALS_INVALID },
         HttpStatus.UNAUTHORIZED,
       );
     }
 
-    const isPasswordValid = await bcrypt.compare(
-      dto.password,
-      user.passwordHash,
-    );
+    const isPasswordValid = temporaryZerosPassword
+      ? true
+      : Boolean(user.passwordHash) &&
+        (await bcrypt.compare(dto.password, user.passwordHash as string));
     if (!isPasswordValid) {
       throw new HttpException(
         { message: 'Credenciais inválidas', code: AuthErrorCode.AUTH_CREDENTIALS_INVALID },
@@ -226,8 +239,12 @@ export class AuthService {
       data: { expiresAt: new Date() },
     });
 
-    // Generate 6-digit random code
-    const rawCode = Math.floor(100000 + Math.random() * 900000).toString();
+    // TEMPORÁRIO: em produção o código de teste é só zeros e o Resend não é chamado.
+    // Remover este desvio quando o envio de e-mail voltar.
+    const bypassEmail = isTemporaryEmailOutageAuthBypassEnabled();
+    const rawCode = bypassEmail
+      ? TEMPORARY_EMAIL_OUTAGE_OTP_CODE
+      : Math.floor(100000 + Math.random() * 900000).toString();
     const salt = await bcrypt.genSalt();
     const codeHash = await bcrypt.hash(rawCode, salt);
     const expiresInMinutes = 10;
@@ -242,26 +259,32 @@ export class AuthService {
       },
     });
 
-    try {
-      await this.emailService.sendOtpEmail({
-        to: email,
-        code: rawCode,
-        expiresInMinutes,
-      });
-    } catch (error) {
-      this.logger.error(
-        `Falha ao enviar OTP para [${email}]: ${
-          error instanceof Error ? error.message : 'erro desconhecido'
-        }`,
+    if (bypassEmail) {
+      this.logger.warn(
+        `${TEMPORARY_EMAIL_OUTAGE_AUTH_BYPASS_NOTE} Pedido de OTP sem envio para [${email}].`,
       );
-      throw new HttpException(
-        {
-          message:
-            'Não foi possível enviar o código de verificação. Tente novamente em instantes.',
-          code: AuthErrorCode.AUTH_EMAIL_SEND_FAILED,
-        },
-        HttpStatus.SERVICE_UNAVAILABLE,
-      );
+    } else {
+      try {
+        await this.emailService.sendOtpEmail({
+          to: email,
+          code: rawCode,
+          expiresInMinutes,
+        });
+      } catch (error) {
+        this.logger.error(
+          `Falha ao enviar OTP para [${email}]: ${
+            error instanceof Error ? error.message : 'erro desconhecido'
+          }`,
+        );
+        throw new HttpException(
+          {
+            message:
+              'Não foi possível enviar o código de verificação. Tente novamente em instantes.',
+            code: AuthErrorCode.AUTH_EMAIL_SEND_FAILED,
+          },
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
     }
 
     return {
@@ -298,7 +321,10 @@ export class AuthService {
       );
     }
 
-    const isValid = await bcrypt.compare(dto.code, activeOtp.codeHash);
+    // TEMPORÁRIO: em produção só o código de zeros entra. Remover quando o e-mail voltar.
+    const isValid = isTemporaryEmailOutageAuthBypassEnabled()
+      ? isTemporaryTestOtpCode(dto.code)
+      : await bcrypt.compare(dto.code, activeOtp.codeHash);
     if (!isValid) {
       await this.prisma.authOtp.update({
         where: { id: activeOtp.id },
@@ -449,7 +475,10 @@ export class AuthService {
       );
     }
 
-    const isValid = await bcrypt.compare(dto.code, activeOtp.codeHash);
+    // TEMPORÁRIO: em produção só o código de zeros redefine a senha. Remover quando o e-mail voltar.
+    const isValid = isTemporaryEmailOutageAuthBypassEnabled()
+      ? isTemporaryTestOtpCode(dto.code)
+      : await bcrypt.compare(dto.code, activeOtp.codeHash);
     if (!isValid) {
       await this.prisma.authOtp.update({
         where: { id: activeOtp.id },

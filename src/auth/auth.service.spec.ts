@@ -174,6 +174,96 @@ describe('AuthService', () => {
     });
   });
 
+  describe('temporary production email-outage bypass', () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+
+    beforeEach(() => {
+      process.env.NODE_ENV = 'production';
+    });
+
+    afterEach(() => {
+      process.env.NODE_ENV = originalNodeEnv;
+    });
+
+    it('should request OTP without calling the email provider', async () => {
+      prisma.authOtp.findFirst.mockResolvedValue(null);
+      prisma.authOtp.create.mockResolvedValue({ id: 'otp_bypass' });
+
+      const result = await service.requestOtp({ email: 'teste-bypass@example.com' });
+
+      expect(result.success).toBe(true);
+      expect(emailService.sendOtpEmail).not.toHaveBeenCalled();
+      expect(prisma.authOtp.create).toHaveBeenCalled();
+    });
+
+    it('should accept only the zeros OTP and reject any other code', async () => {
+      const codeHash = await bcrypt.hash('123456', 10);
+      prisma.authOtp.findFirst.mockResolvedValue({
+        id: 'otp_bypass',
+        codeHash,
+        attemptCount: 0,
+      });
+      prisma.authOtp.update.mockResolvedValue({ id: 'otp_bypass' });
+      usersService.findByEmail.mockResolvedValue(null);
+      prisma.user.create.mockResolvedValue({
+        id: 'user_bypass',
+        email: 'teste-bypass@example.com',
+        fullName: 'Teste',
+        role: 'USER',
+        emailConfirmed: true,
+      });
+      prisma.refreshToken.create.mockResolvedValue({ id: 'ref_bypass' });
+
+      const accepted = await service.verifyOtp({
+        email: 'teste-bypass@example.com',
+        code: '000000',
+      });
+      expect(accepted.accessToken).toBe('mock_jwt_token');
+
+      await expect(
+        service.verifyOtp({ email: 'teste-bypass@example.com', code: '123456' }),
+      ).rejects.toThrow(HttpException);
+    });
+
+    it('should login again with the zeros password', async () => {
+      usersService.findByEmail.mockResolvedValue({
+        id: 'user_bypass',
+        email: 'teste-bypass@example.com',
+        passwordHash: null,
+        role: 'USER',
+        blockedAt: null,
+        archivedAt: null,
+      });
+      prisma.refreshToken.create.mockResolvedValue({ id: 'ref_bypass' });
+
+      const tokens = await service.login({
+        email: 'teste-bypass@example.com',
+        password: '000000',
+      });
+
+      expect(tokens.accessToken).toBe('mock_jwt_token');
+    });
+
+    it('should reject a non-zeros password', async () => {
+      const passwordHash = await bcrypt.hash('senha-real', 10);
+      usersService.findByEmail.mockResolvedValue({
+        id: 'user_bypass',
+        email: 'teste-bypass@example.com',
+        passwordHash,
+        role: 'USER',
+        blockedAt: null,
+        archivedAt: null,
+      });
+
+      await expect(
+        service.login({
+          email: 'teste-bypass@example.com',
+          password: 'senha-errada',
+        }),
+      ).rejects.toThrow(HttpException);
+    });
+  });
+
   describe('logoutAll', () => {
     it('should revoke all active user refresh tokens', async () => {
       prisma.refreshToken.updateMany.mockResolvedValue({ count: 2 });

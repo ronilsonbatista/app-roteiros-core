@@ -32,6 +32,14 @@ async function bootstrap() {
 
   const isProduction = process.env.NODE_ENV === 'production';
 
+  // TEMPORÁRIO: aviso no boot. Remover junto com o atalho de login de teste
+  // quando o Resend voltar a enviar e-mail.
+  if (isProduction) {
+    logger.warn(
+      'TEMPORÁRIO: atalho de login de teste ativo em produção (código e senha só com zeros; Resend não é chamado). Remover quando o e-mail voltar.',
+    );
+  }
+
   // Production Hardening Checks
   if (isProduction) {
     const insecureSecrets = ['secret', 'default-secret', 'change-me', '123456'];
