@@ -30,6 +30,7 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
     },
     itineraryItem: {
       update: jest.fn().mockResolvedValue({}),
+      findMany: jest.fn().mockResolvedValue([]),
     },
   };
 

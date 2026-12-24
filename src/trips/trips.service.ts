@@ -1,6 +1,5 @@
 import {
   Injectable,
-  Logger,
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
@@ -23,8 +22,6 @@ import {
 
 @Injectable()
 export class TripsService {
-  private readonly logger = new Logger(TripsService.name);
-
   constructor(
     private prisma: PrismaService,
     private placesService: PlacesService,
@@ -419,6 +416,9 @@ export class TripsService {
         category?: string | null;
         latitude: unknown;
         longitude: unknown;
+        transitDistanceMeters?: number | null;
+        transitDurationMinutes?: number | null;
+        transitMode?: string | null;
         location?: string | null;
         providerPlaceId?: string | null;
         placeProvider?: string | null;
@@ -457,10 +457,6 @@ export class TripsService {
           },
         }
       : undefined;
-    this.logger.log(
-      `coord-repair start items=${allItems.length} anchor=${anchor ? 'yes' : 'no'} stay=${trip.accommodation ? 'yes' : 'no'}`,
-    );
-
     for (const day of trip.days || []) {
       for (const item of day.items || []) {
         const current = readCoord(item.latitude, item.longitude);
@@ -531,7 +527,6 @@ export class TripsService {
           });
           item.latitude = latitude;
           item.longitude = longitude;
-          this.logger.log(`coord-repair updated ${item.id}`);
           item.providerPlaceId = providerPlaceId;
           if (!item.location && hit.formattedAddress) {
             item.location = hit.formattedAddress;
@@ -583,6 +578,23 @@ export class TripsService {
       if (!day.id) continue;
       try {
         await recalculateDayTransits(day.id, this.prisma);
+        const fresh = await this.prisma.itineraryItem.findMany({
+          where: { tripDayId: day.id },
+          select: {
+            id: true,
+            transitDistanceMeters: true,
+            transitDurationMinutes: true,
+            transitMode: true,
+          },
+        });
+        const byId = new Map(fresh.map((entry) => [entry.id, entry]));
+        for (const item of day.items || []) {
+          const updated = byId.get(item.id);
+          if (!updated) continue;
+          item.transitDistanceMeters = updated.transitDistanceMeters;
+          item.transitDurationMinutes = updated.transitDurationMinutes;
+          item.transitMode = updated.transitMode;
+        }
       } catch {
         // O deslocamento antigo permanece se o recálculo falhar.
       }
