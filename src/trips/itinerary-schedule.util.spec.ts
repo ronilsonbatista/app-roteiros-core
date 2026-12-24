@@ -3,6 +3,8 @@ import {
   formatMinutesToTime,
   recalculateDayTimeLabels,
   recalculateDayTransits,
+  rescheduleDayTimeLabels,
+  dayStartMinutes,
 } from './itinerary-schedule.util';
 import { TransitMode } from '@prisma/client';
 
@@ -59,6 +61,71 @@ describe('ItineraryScheduleUtil', () => {
       expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith({
         where: { id: 'item-2' },
         data: { timeLabel: '10:45 - 11:45' },
+      });
+    });
+
+    it('rebuilds a clock that was clamped to the end of the day', async () => {
+      const mockItems = [
+        {
+          id: 'dinner',
+          timeLabel: '23:59 - 23:59',
+          duration: 120,
+          transitDurationMinutes: 21,
+          category: 'RESTAURANT',
+          period: 'night',
+        },
+      ];
+      const prismaMock = {
+        itineraryItem: {
+          findMany: jest.fn().mockResolvedValue(mockItems),
+          update: jest.fn().mockResolvedValue({}),
+        },
+      } as any;
+
+      await recalculateDayTimeLabels('day-1', prismaMock);
+
+      expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith({
+        where: { id: 'dinner' },
+        data: { timeLabel: '19:30 - 21:30' },
+      });
+    });
+
+    it('gives each reordered item the clock slot of its new position', async () => {
+      const mockItems = [
+        {
+          id: 'item-2',
+          timeLabel: '17:26 - 18:11',
+          duration: 45,
+          transitDurationMinutes: 22,
+        },
+        {
+          id: 'item-1',
+          timeLabel: '09:00 - 10:00',
+          duration: 60,
+          transitDurationMinutes: 26,
+        },
+      ];
+      const prismaMock = {
+        itineraryItem: {
+          findMany: jest.fn().mockResolvedValue(mockItems),
+          update: jest.fn().mockResolvedValue({}),
+        },
+      } as any;
+
+      await rescheduleDayTimeLabels(
+        'day-1',
+        prismaMock,
+        [9 * 60, 17 * 60 + 26],
+        dayStartMinutes({ activityHours: { startTime: '09:00' } }),
+      );
+
+      expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith({
+        where: { id: 'item-2' },
+        data: { timeLabel: '09:00 - 09:45' },
+      });
+      expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith({
+        where: { id: 'item-1' },
+        data: { timeLabel: '17:26 - 18:26' },
       });
     });
   });

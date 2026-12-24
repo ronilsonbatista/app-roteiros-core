@@ -139,6 +139,55 @@ describe('ItineraryService (Phase 3 Controls & Substitutions)', () => {
 
       expect(result.verifiedDetails).toBeNull();
     });
+
+    it('lets an accepted guest open the itinerary item', async () => {
+      const mockItem = {
+        id: 'item-guest',
+        title: 'Coliseu',
+        providerPlaceId: null,
+        tripDay: {
+          dayNumber: 1,
+          trip: {
+            userId: 'user-owner',
+            createdFromGuestJourneys: [],
+            purchases: [],
+            participants: [
+              { accepted: true, acceptedById: 'user-guest' },
+            ],
+          },
+        },
+      };
+      prismaMock.itineraryItem.findUnique.mockResolvedValue(mockItem);
+
+      const result = await service.findOne(
+        { userId: 'user-guest' },
+        'item-guest',
+      );
+
+      expect(result.title).toBe('Coliseu');
+    });
+
+    it('rejects a user who is neither owner nor accepted guest', async () => {
+      const mockItem = {
+        id: 'item-guest',
+        title: 'Coliseu',
+        providerPlaceId: null,
+        tripDay: {
+          dayNumber: 1,
+          trip: {
+            userId: 'user-owner',
+            createdFromGuestJourneys: [],
+            purchases: [],
+            participants: [],
+          },
+        },
+      };
+      prismaMock.itineraryItem.findUnique.mockResolvedValue(mockItem);
+
+      await expect(
+        service.findOne({ userId: 'user-stranger' }, 'item-guest'),
+      ).rejects.toThrow(ForbiddenException);
+    });
   });
 
   describe('update (Duration & Schedule Recalculation)', () => {
@@ -167,6 +216,90 @@ describe('ItineraryService (Phase 3 Controls & Substitutions)', () => {
           data: expect.objectContaining({ duration: 90, isUserModified: true }),
         }),
       );
+    });
+  });
+
+  describe('reorder', () => {
+    it('moves an item onto the neighbor order and renumbers the day', async () => {
+      const mockItem = {
+        id: 'item-2',
+        order: 2,
+        tripDayId: 'day-1',
+        tripDay: {
+          dayNumber: 1,
+          trip: { userId: 'user-1', createdFromGuestJourneys: [], purchases: [] },
+        },
+      };
+      prismaMock.itineraryItem.findUnique
+        .mockResolvedValueOnce(mockItem)
+        .mockResolvedValueOnce({ id: 'item-2', order: 1 });
+      prismaMock.itineraryItem.findMany.mockResolvedValue([
+        { id: 'item-1', order: 1 },
+        { id: 'item-2', order: 2 },
+        { id: 'item-3', order: 3 },
+      ]);
+      prismaMock.itineraryItem.update.mockImplementation(({ where, data }) =>
+        Promise.resolve({ id: where.id, order: data.order }),
+      );
+      prismaMock.tripDay.findUnique.mockResolvedValue({
+        id: 'day-1',
+        dayNumber: 1,
+        trip: { accommodation: null },
+        items: [],
+      });
+
+      const result = await service.reorder({ userId: 'user-1' }, 'item-2', { order: 1 });
+
+      expect(result).toEqual({ id: 'item-2', order: 1 });
+      expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith({
+        where: { id: 'item-2' },
+        data: { order: 1 },
+      });
+      expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith({
+        where: { id: 'item-1' },
+        data: { order: 2 },
+      });
+    });
+  });
+
+  describe('remove', () => {
+    it('renumbers the remaining items after a delete', async () => {
+      const mockItem = {
+        id: 'item-1',
+        order: 1,
+        tripDayId: 'day-1',
+        tripDay: {
+          dayNumber: 1,
+          trip: { userId: 'user-1', createdFromGuestJourneys: [], purchases: [] },
+        },
+      };
+      prismaMock.itineraryItem.findUnique.mockResolvedValue(mockItem);
+      prismaMock.itineraryItem.delete.mockResolvedValue(mockItem);
+      prismaMock.itineraryItem.findMany.mockResolvedValue([
+        { id: 'item-2', order: 2, timeLabel: '12:00 - 13:00', duration: 60 },
+        { id: 'item-3', order: 3, timeLabel: '14:00 - 15:00', duration: 60 },
+      ]);
+      prismaMock.itineraryItem.update.mockImplementation(({ where, data }) =>
+        Promise.resolve({ id: where.id, ...data }),
+      );
+      prismaMock.tripDay.findUnique.mockResolvedValue({
+        id: 'day-1',
+        dayNumber: 1,
+        trip: { accommodation: null },
+        items: [],
+      });
+
+      const result = await service.remove({ userId: 'user-1' }, 'item-1');
+
+      expect(result).toEqual(mockItem);
+      expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith({
+        where: { id: 'item-2' },
+        data: { order: 1 },
+      });
+      expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith({
+        where: { id: 'item-3' },
+        data: { order: 2 },
+      });
     });
   });
 
@@ -377,6 +510,73 @@ describe('ItineraryService (Phase 3 Controls & Substitutions)', () => {
         usedSwapsCount: 3,
         remainingSwaps: 1,
       });
+    });
+
+    it('replaces a far-away substitute with a place near the trip', async () => {
+      const mockItem = {
+        id: 'item-swap-1',
+        title: 'Almoço',
+        location: 'Roma',
+        tripDayId: 'day-1',
+        tripDay: {
+          id: 'day-1',
+          dayNumber: 1,
+          trip: {
+            id: 'trip-1',
+            userId: 'user-1',
+            destination: 'Roma',
+            allowedSwapsCount: 4,
+            usedSwapsCount: 0,
+            accommodation: {
+              latitude: 41.9028,
+              longitude: 12.4964,
+            },
+            createdFromGuestJourneys: [],
+            purchases: [],
+          },
+        },
+      };
+      prismaMock.itineraryItem.findUnique.mockResolvedValue(mockItem);
+      prismaMock.tripDay.findUnique.mockResolvedValue({
+        id: 'day-1',
+        dayNumber: 1,
+        trip: { accommodation: null },
+        items: [],
+      });
+      prismaMock.itineraryItem.findMany.mockResolvedValue([]);
+      placesServiceMock.getPlaceDetails.mockResolvedValue({
+        providerPlaceId: 'place-far',
+        latitude: 40.7128,
+        longitude: -74.006,
+        formattedAddress: 'New York',
+      });
+      placesServiceMock.searchPlaces.mockResolvedValue([
+        {
+          name: 'ROMA RISTORANTE',
+          latitude: 41.895,
+          longitude: 12.47,
+          providerPlaceId: 'place-roma',
+          formattedAddress: 'Roma',
+        },
+      ]);
+
+      await service.substitute({ userId: 'user-1' }, 'item-swap-1', {
+        title: 'ROMA RISTORANTE',
+        category: ItineraryCategory.RESTAURANT,
+        providerPlaceId: 'place-far',
+        latitude: 40.7128,
+        longitude: -74.006,
+      });
+
+      expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'item-swap-1' },
+          data: expect.objectContaining({
+            latitude: 41.895,
+            longitude: 12.47,
+          }),
+        }),
+      );
     });
 
     it('should reject substitution when quota is exhausted', async () => {

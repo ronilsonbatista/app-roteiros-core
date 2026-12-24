@@ -23,7 +23,7 @@ export class TripDaysService {
     private placesService: PlacesService,
   ) {}
 
-  async findOneWithAuth(user: any, dayId: string) {
+  async findOneWithAuth(user: any, dayId: string, allowGuest = false) {
     const userId = typeof user === 'string' ? user : user?.userId;
     const role = typeof user === 'string' ? undefined : user?.role;
 
@@ -31,7 +31,11 @@ export class TripDaysService {
       where: { id: dayId },
       include: {
         trip: {
-          include: { createdFromGuestJourneys: true, purchases: true },
+          include: {
+            createdFromGuestJourneys: true,
+            purchases: true,
+            participants: true,
+          },
         },
       },
     });
@@ -40,7 +44,11 @@ export class TripDaysService {
 
     const isOwner = tripDay.trip.userId === userId;
     const isAdmin = role === 'ADMIN' || role === Role.ADMIN;
-    if (!isOwner && !isAdmin) {
+    const isGuest = tripDay.trip.participants.some(
+      (participant) =>
+        participant.accepted === true && participant.acceptedById === userId,
+    );
+    if (!isOwner && !isAdmin && !(allowGuest && isGuest)) {
       throw new ForbiddenException('Acesso negado');
     }
 
@@ -145,7 +153,7 @@ export class TripDaysService {
   }
 
   async getMealRecommendations(user: any, dayId: string, period?: string) {
-    const tripDay = await this.findOneWithAuth(user, dayId);
+    const tripDay = await this.findOneWithAuth(user, dayId, true);
     const trip = tripDay.trip;
     const destination = trip.destination;
     const normalizedPeriod = normalizeMealPeriod(period);

@@ -11,8 +11,18 @@ import { UpsertAccommodationDto } from './dto/upsert-accommodation.dto';
 import { CreateTripDayDto } from '../trip-days/dto/create-trip-day.dto';
 import { isTripLocked } from './trips.util';
 import { Role } from '@prisma/client';
-import { recalculateDayTransits } from './itinerary-schedule.util';
+import {
+  isCollapsedTimeLabel,
+  recalculateDayTimeLabels,
+  recalculateDayTransits,
+} from './itinerary-schedule.util';
 import { toPrismaDateTime } from '../common/datetime/prisma-datetime';
+import { weatherIconFromCode } from './trip-weather';
+import {
+  isNearAnchor,
+  readCoord,
+  resolveAnchor,
+} from '../itinerary/place-anchor.util';
 
 @Injectable()
 export class TripsService {
@@ -80,6 +90,9 @@ export class TripsService {
       throw new ForbiddenException('Acesso negado');
     }
 
+    await this.fillMissingCoordinates(trip);
+    await this.repairCollapsedDayTimes(trip);
+
     // Check if this trip is a paid product trip subject to entitlement gating
     const isLocked = isTripLocked(trip);
 
@@ -111,6 +124,96 @@ export class TripsService {
     }
 
     return withGuestFlag(tripData);
+  }
+
+  private async repairCollapsedDayTimes(trip: {
+    days: Array<{
+      id: string;
+      items: Array<{
+        id: string;
+        timeLabel?: string | null;
+        duration?: number | null;
+      }>;
+    }>;
+  }) {
+    for (const day of trip.days || []) {
+      const collapsed = (day.items || []).some((item) =>
+        isCollapsedTimeLabel(item.timeLabel, item.duration),
+      );
+      if (!collapsed || !day.id) continue;
+      await recalculateDayTimeLabels(day.id, this.prisma);
+      const refreshed = await this.prisma.itineraryItem.findMany({
+        where: { tripDayId: day.id },
+        orderBy: { order: 'asc' },
+      });
+      const byId = new Map(refreshed.map((item) => [item.id, item.timeLabel]));
+      for (const item of day.items || []) {
+        if (byId.has(item.id)) item.timeLabel = byId.get(item.id) ?? item.timeLabel;
+      }
+    }
+  }
+
+  async getWeather(userId: string, tripId: string) {
+    const trip = await this.findOne(userId, tripId, true);
+    const days = Array.isArray((trip as any).days) ? (trip as any).days : [];
+    let latitude: number | null = null;
+    let longitude: number | null = null;
+    for (const day of days) {
+      for (const item of day.items || []) {
+        if (item?.latitude != null && item?.longitude != null) {
+          latitude = Number(item.latitude);
+          longitude = Number(item.longitude);
+          break;
+        }
+      }
+      if (latitude != null && longitude != null) break;
+    }
+    if (latitude == null || longitude == null) {
+      const destination = String((trip as any).destination || '').trim();
+      if (destination) {
+        try {
+          const hits = await this.placesService.searchPlaces(destination);
+          const hit = (hits || []).find(
+            (place) => place?.latitude != null && place?.longitude != null,
+          );
+          if (hit) {
+            latitude = Number(hit.latitude);
+            longitude = Number(hit.longitude);
+          }
+        } catch {
+          // Sem coordenada, o app simplesmente não mostra ícone.
+        }
+      }
+    }
+    if (latitude == null || longitude == null) {
+      return { days: [] };
+    }
+
+    const url =
+      'https://api.open-meteo.com/v1/forecast' +
+      `?latitude=${encodeURIComponent(String(latitude))}` +
+      `&longitude=${encodeURIComponent(String(longitude))}` +
+      '&daily=weather_code,temperature_2m_max' +
+      '&timezone=auto&forecast_days=16';
+    const response = await fetch(url);
+    if (!response.ok) {
+      return { days: [] };
+    }
+    const payload = (await response.json()) as {
+      daily?: { time?: string[]; weather_code?: number[]; temperature_2m_max?: number[] };
+    };
+    const times = payload.daily?.time || [];
+    return {
+      days: times.map((date, index) => {
+        const code = payload.daily?.weather_code?.[index] ?? null;
+        return {
+          date,
+          weatherCode: code,
+          icon: weatherIconFromCode(code),
+          temperatureMax: payload.daily?.temperature_2m_max?.[index] ?? null,
+        };
+      }),
+    };
   }
 
   async update(userId: string, tripId: string, dto: UpdateTripDto) {
@@ -218,6 +321,41 @@ export class TripsService {
       }
     }
 
+    // Manual addresses arrive without coordinates. Resolve them so the map,
+    // directions and day transit can use the saved lodging.
+    if (latitude == null || longitude == null) {
+      const query = [
+        dto.name,
+        address,
+        dto.neighborhood,
+        dto.zipCode,
+        trip.destination,
+      ]
+        .map((part) => String(part || '').trim())
+        .filter(Boolean)
+        .join(', ');
+      if (query) {
+        try {
+          const hits = await this.placesService.searchPlaces(query);
+          const hit = (hits || []).find(
+            (place) => place?.latitude != null && place?.longitude != null,
+          );
+          if (hit?.latitude != null && hit?.longitude != null) {
+            latitude = Number(hit.latitude);
+            longitude = Number(hit.longitude);
+            if (!validatedPlaceId && hit.providerPlaceId) {
+              validatedPlaceId = hit.providerPlaceId;
+            }
+            if (!address && hit.formattedAddress) {
+              address = hit.formattedAddress;
+            }
+          }
+        } catch {
+          // Keep the typed address when geocoding is unavailable.
+        }
+      }
+    }
+
     const accommodation = await this.prisma.tripAccommodation.upsert({
       where: { tripId },
       create: {
@@ -298,5 +436,235 @@ export class TripsService {
     }
 
     return { message: 'Hospedagem removida com sucesso' };
+  }
+
+  /**
+   * Existing itineraries can reach the map with empty coordinates.
+   * Look the place up once, persist it, and return the filled item.
+   */
+  private async searchNearbyPlace(
+    query: string,
+    anchor: { latitude: number; longitude: number } | null,
+    bias:
+      | {
+          locationBias: {
+            latitude: number;
+            longitude: number;
+            radiusMeters: number;
+          };
+        }
+      | undefined,
+  ) {
+    const attempts = bias ? [bias, undefined] : [undefined];
+    for (const opts of attempts) {
+      try {
+        const hits = await this.placesService.searchPlaces(query, opts);
+        const hit = (hits || []).find((place) => {
+          const coord = readCoord(place?.latitude, place?.longitude);
+          if (!coord) return false;
+          if (!anchor) return true;
+          return isNearAnchor(coord, anchor);
+        });
+        if (hit) return hit;
+      } catch {
+        // Tenta de novo sem o viés de mapa.
+      }
+    }
+    return null;
+  }
+
+  private async fillMissingCoordinates(trip: {
+    destination: string;
+    days: Array<{
+      id?: string;
+      items: Array<{
+        id: string;
+        title: string;
+        category?: string | null;
+        latitude: unknown;
+        longitude: unknown;
+        transitDistanceMeters?: number | null;
+        transitDurationMinutes?: number | null;
+        transitMode?: string | null;
+        location?: string | null;
+        providerPlaceId?: string | null;
+        placeProvider?: string | null;
+        googleMapsLink?: string | null;
+      }>;
+    }>;
+    accommodation?: {
+      id?: string;
+      name?: string | null;
+      address?: string | null;
+      latitude: unknown;
+      longitude: unknown;
+      providerPlaceId?: string | null;
+    } | null;
+  }) {
+    const destination = String(trip.destination || '').trim();
+    const allItems = (trip.days || []).flatMap((day) => day.items || []);
+    let anchor = resolveAnchor(trip.accommodation, allItems);
+    if (!anchor && destination) {
+      try {
+        const hits = await this.placesService.searchPlaces(destination);
+        const hit = (hits || []).find((place) =>
+          readCoord(place?.latitude, place?.longitude),
+        );
+        anchor = hit ? readCoord(hit.latitude, hit.longitude) : null;
+      } catch {
+        anchor = null;
+      }
+    }
+    const bias = anchor
+      ? {
+          locationBias: {
+            latitude: anchor.latitude,
+            longitude: anchor.longitude,
+            radiusMeters: 50000,
+          },
+        }
+      : undefined;
+    for (const day of trip.days || []) {
+      for (const item of day.items || []) {
+        const current = readCoord(item.latitude, item.longitude);
+        if (current && anchor && isNearAnchor(current, anchor)) continue;
+        if (item.category === 'TRANSPORT') continue;
+        const query = [item.title, destination]
+          .map((part) => String(part || '').trim())
+          .filter(Boolean)
+          .join(', ');
+        if (query.length < 2) continue;
+        try {
+          let hit: {
+            latitude?: unknown;
+            longitude?: unknown;
+            providerPlaceId?: string | null;
+            formattedAddress?: string | null;
+            googleMapsUri?: string | null;
+          } | null = null;
+          if (item.providerPlaceId && anchor) {
+            try {
+              const details = await this.placesService.getPlaceDetails(
+                item.providerPlaceId,
+              );
+              if (
+                isNearAnchor(
+                  readCoord(details?.latitude, details?.longitude),
+                  anchor,
+                )
+              ) {
+                hit = details;
+              }
+            } catch {
+              hit = null;
+            }
+          }
+          if (!hit) {
+            hit = await this.searchNearbyPlace(query, anchor, bias);
+          }
+          if (!hit) {
+            if (current && anchor && !isNearAnchor(current, anchor)) {
+              await this.prisma.itineraryItem.update({
+                where: { id: item.id },
+                data: { latitude: null, longitude: null },
+              });
+              item.latitude = null;
+              item.longitude = null;
+            }
+            continue;
+          }
+          const latitude = Number(hit.latitude);
+          const longitude = Number(hit.longitude);
+          const providerPlaceId =
+            item.providerPlaceId || hit.providerPlaceId || null;
+          await this.prisma.itineraryItem.update({
+            where: { id: item.id },
+            data: {
+              latitude,
+              longitude,
+              providerPlaceId,
+              placeProvider: providerPlaceId ? 'GOOGLE' : item.placeProvider,
+              location:
+                item.location ||
+                hit.formattedAddress ||
+                item.location ||
+                null,
+              googleMapsLink: item.googleMapsLink || hit.googleMapsUri || null,
+            },
+          });
+          item.latitude = latitude;
+          item.longitude = longitude;
+          item.providerPlaceId = providerPlaceId;
+          if (!item.location && hit.formattedAddress) {
+            item.location = hit.formattedAddress;
+          }
+          if (!item.googleMapsLink && hit.googleMapsUri) {
+            item.googleMapsLink = hit.googleMapsUri;
+          }
+        } catch {
+          // Keep the item without coordinates; the map skips that stop.
+        }
+      }
+    }
+
+    const stay = trip.accommodation;
+    if (
+      stay?.id &&
+      (stay.latitude == null || stay.longitude == null) &&
+      (stay.name || stay.address)
+    ) {
+      const query = [stay.name, stay.address, destination]
+        .map((part) => String(part || '').trim())
+        .filter(Boolean)
+        .join(', ');
+      try {
+        const hits = await this.placesService.searchPlaces(query, bias);
+        const hit = (hits || []).find((place) =>
+          isNearAnchor(readCoord(place?.latitude, place?.longitude), anchor),
+        );
+        if (hit) {
+          const latitude = Number(hit.latitude);
+          const longitude = Number(hit.longitude);
+          await this.prisma.tripAccommodation.update({
+            where: { id: stay.id },
+            data: {
+              latitude,
+              longitude,
+              providerPlaceId: stay.providerPlaceId || hit.providerPlaceId || null,
+            },
+          });
+          stay.latitude = latitude;
+          stay.longitude = longitude;
+        }
+      } catch {
+        // Hospedagem sem coordenada continua fora do mapa.
+      }
+    }
+
+    for (const day of trip.days || []) {
+      if (!day.id) continue;
+      try {
+        await recalculateDayTransits(day.id, this.prisma);
+        const fresh = await this.prisma.itineraryItem.findMany({
+          where: { tripDayId: day.id },
+          select: {
+            id: true,
+            transitDistanceMeters: true,
+            transitDurationMinutes: true,
+            transitMode: true,
+          },
+        });
+        const byId = new Map(fresh.map((entry) => [entry.id, entry]));
+        for (const item of day.items || []) {
+          const updated = byId.get(item.id);
+          if (!updated) continue;
+          item.transitDistanceMeters = updated.transitDistanceMeters;
+          item.transitDurationMinutes = updated.transitDurationMinutes;
+          item.transitMode = updated.transitMode;
+        }
+      } catch {
+        // O deslocamento antigo permanece se o recálculo falhar.
+      }
+    }
   }
 }

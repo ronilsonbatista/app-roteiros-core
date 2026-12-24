@@ -44,9 +44,9 @@ export class HomeController {
   @ApiBearerAuth()
   @ApiTags('Home - App')
   @ApiOperation({
-    summary: 'Home CRM da próxima viagem paga',
+    summary: 'Home CRM da próxima viagem',
     description:
-      'Bearer. Retorna a próxima viagem com premiumUnlockedAt (paga) ainda vigente/futura: destinos, datas, estrutura de dias e dicas (máx. 3 por destino). `trip: null` → app mostra Home de descoberta. Envelope { success, data, timestamp }.',
+      'Bearer. Retorna a próxima viagem vigente/futura do dono ou do convidado aceito, inclusive antes do pagamento. `premiumUnlocked` indica se o roteiro completo foi liberado. `trip: null` → app mostra Home de descoberta. Envelope { success, data, timestamp }.',
   })
   @ApiResponse({ status: 200, type: HomeTripResponseDto })
   getTripHome(@CurrentUser() user: { userId: string }) {

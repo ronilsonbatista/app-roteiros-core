@@ -32,6 +32,13 @@ describe('S3MediaStorageProvider', () => {
     (S3Client as jest.Mock).mockImplementation(() => ({
       send: mockSend,
     }));
+    new S3MediaStorageProvider();
+    expect(S3Client).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestChecksumCalculation: 'WHEN_REQUIRED',
+        responseChecksumValidation: 'WHEN_REQUIRED',
+      }),
+    );
   });
 
   afterAll(() => {

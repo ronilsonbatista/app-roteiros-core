@@ -72,7 +72,8 @@ export class HomeService {
   }
 
   /**
-   * Paid-trip Home CRM: next unlocked upcoming/ongoing trip for the user.
+   * Home CRM: next upcoming/ongoing trip owned by the user or accepted as guest.
+   * Claimed trips stay visible before payment. Day 2 remains gated elsewhere.
    * Null trip → app keeps discovery Home (GET /home/destinations).
    */
   async getTripHome(userId: string): Promise<HomeTripResponseDto> {
@@ -80,9 +81,19 @@ export class HomeService {
 
     const trip = await this.prisma.trip.findFirst({
       where: {
-        userId,
-        premiumUnlockedAt: { not: null },
-        OR: [{ endDate: null }, { endDate: { gte: startOfToday } }],
+        AND: [
+          {
+            OR: [
+              { userId },
+              {
+                participants: {
+                  some: { acceptedById: userId, accepted: true },
+                },
+              },
+            ],
+          },
+          { OR: [{ endDate: null }, { endDate: { gte: startOfToday } }] },
+        ],
       },
       orderBy: [{ startDate: 'asc' }, { createdAt: 'asc' }],
       include: {
@@ -131,7 +142,7 @@ export class HomeService {
         ? trip.arrivalDateTime.toISOString()
         : null,
       days,
-      premiumUnlocked: true,
+      premiumUnlocked: trip.premiumUnlockedAt != null,
       status: trip.status,
       tips,
     };

@@ -21,6 +21,7 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
     },
     tripAccommodation: {
       upsert: jest.fn(),
+      update: jest.fn(),
       deleteMany: jest.fn(),
     },
     tripDay: {
@@ -28,7 +29,8 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
       findUnique: jest.fn(),
     },
     itineraryItem: {
-      update: jest.fn(),
+      update: jest.fn().mockResolvedValue({}),
+      findMany: jest.fn().mockResolvedValue([]),
     },
   };
 
@@ -42,6 +44,7 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
         latitude: 41.8902,
         longitude: 12.4922,
       }),
+      searchPlaces: jest.fn().mockResolvedValue([]),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -171,6 +174,242 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
         service.findOne(otherUserId, 'trip_unpaid_1'),
       ).rejects.toThrow(ForbiddenException);
     });
+
+    it('5. Missing coordinates are filled from Places and persisted', async () => {
+      const trip = {
+        id: 'trip_coords_1',
+        userId: ownerUserId,
+        title: 'Roma',
+        destination: 'Roma',
+        premiumUnlockedAt: null,
+        createdFromGuestJourneys: [],
+        purchases: [],
+        participants: [],
+        accommodation: null,
+        days: [
+          {
+            id: 'd1',
+            dayNumber: 1,
+            items: [
+              {
+                id: 'item_coliseu',
+                title: 'Coliseu',
+                category: 'TOURIST_ATTRACTION',
+                latitude: null,
+                longitude: null,
+                location: null,
+                providerPlaceId: null,
+                placeProvider: null,
+                googleMapsLink: null,
+              },
+            ],
+          },
+        ],
+      };
+      mockPrismaService.trip.findUnique.mockResolvedValue(trip);
+      placesServiceMock.searchPlaces.mockResolvedValue([
+        {
+          latitude: 41.8902,
+          longitude: 12.4922,
+          providerPlaceId: 'place-coliseu',
+          formattedAddress: 'Piazza del Colosseo',
+          googleMapsUri: 'https://maps.google.com/?cid=1',
+        },
+      ]);
+
+      const result = await service.findOne(ownerUserId, 'trip_coords_1');
+
+      expect(placesServiceMock.searchPlaces).toHaveBeenCalled();
+      expect(mockPrismaService.itineraryItem.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'item_coliseu' },
+          data: expect.objectContaining({
+            latitude: 41.8902,
+            longitude: 12.4922,
+          }),
+        }),
+      );
+      expect(result.days[0].items[0].latitude).toBe(41.8902);
+      expect(result.days[0].items[0].longitude).toBe(12.4922);
+    });
+
+    it('repairs a day whose clock was clamped to 23:59', async () => {
+      const dinner = {
+        id: 'dinner',
+        title: 'Jantar',
+        category: 'RESTAURANT',
+        period: 'night',
+        order: 1,
+        duration: 120,
+        timeLabel: '23:59 - 23:59',
+        latitude: 41.89,
+        longitude: 12.49,
+        tripDayId: 'd1',
+      };
+      const trip = {
+        id: 'trip_clock_1',
+        userId: ownerUserId,
+        title: 'Roma',
+        destination: 'Roma',
+        premiumUnlockedAt: new Date(),
+        createdFromGuestJourneys: [],
+        purchases: [{ id: 'pur_1' }],
+        participants: [],
+        accommodation: null,
+        days: [{ id: 'd1', dayNumber: 1, items: [dinner] }],
+      };
+      mockPrismaService.trip.findUnique.mockResolvedValue(trip);
+      mockPrismaService.itineraryItem.findMany.mockImplementation(async () => [
+        { ...dinner },
+      ]);
+      mockPrismaService.itineraryItem.update.mockImplementation(
+        async ({ where, data }: { where: { id: string }; data: { timeLabel?: string } }) => {
+          if (where.id === dinner.id && data.timeLabel) {
+            dinner.timeLabel = data.timeLabel;
+          }
+          return { ...dinner, ...data };
+        },
+      );
+
+      const result = await service.findOne(ownerUserId, 'trip_clock_1');
+
+      expect(result.days[0].items[0].timeLabel).toBe('19:30 - 21:30');
+    });
+
+    it('6. A stop pinned far from the trip is moved back to the destination', async () => {
+      const trip = {
+        id: 'trip_coords_far',
+        userId: ownerUserId,
+        title: 'Roma',
+        destination: 'Roma',
+        premiumUnlockedAt: null,
+        createdFromGuestJourneys: [],
+        purchases: [],
+        participants: [],
+        accommodation: {
+          id: 'stay-1',
+          name: 'Hotel Artemide',
+          address: 'Via Nazionale',
+          latitude: 41.9028,
+          longitude: 12.4964,
+          providerPlaceId: null,
+        },
+        days: [
+          {
+            id: 'd1',
+            dayNumber: 1,
+            items: [
+              {
+                id: 'item_cafe',
+                title: 'D’Angelo Caffè',
+                category: 'CAFE',
+                latitude: 41.9,
+                longitude: 12.48,
+                location: 'Roma',
+                providerPlaceId: null,
+                placeProvider: null,
+                googleMapsLink: null,
+              },
+              {
+                id: 'item_far',
+                title: 'ROMA RISTORANTE',
+                category: 'RESTAURANT',
+                latitude: 40.7128,
+                longitude: -74.006,
+                location: null,
+                providerPlaceId: null,
+                placeProvider: null,
+                googleMapsLink: null,
+              },
+            ],
+          },
+        ],
+      };
+      mockPrismaService.trip.findUnique.mockResolvedValue(trip);
+      placesServiceMock.searchPlaces.mockResolvedValue([
+        {
+          latitude: 41.895,
+          longitude: 12.47,
+          providerPlaceId: 'place-roma-ristorante',
+          formattedAddress: 'Roma',
+          googleMapsUri: 'https://maps.google.com/?cid=2',
+        },
+      ]);
+
+      const result = await service.findOne(ownerUserId, 'trip_coords_far');
+
+      expect(mockPrismaService.itineraryItem.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'item_far' },
+          data: expect.objectContaining({
+            latitude: 41.895,
+            longitude: 12.47,
+          }),
+        }),
+      );
+      expect(result.days[0].items[1].latitude).toBe(41.895);
+      expect(result.days[0].items[1].longitude).toBe(12.47);
+    });
+
+    it('7. A far stop is repaired when the biased Places search fails', async () => {
+      const trip = {
+        id: 'trip_coords_retry',
+        userId: ownerUserId,
+        title: 'Roma',
+        destination: 'Roma',
+        premiumUnlockedAt: null,
+        createdFromGuestJourneys: [],
+        purchases: [],
+        participants: [],
+        accommodation: {
+          id: 'stay-1',
+          name: 'Hotel Artemide',
+          address: 'Via Nazionale',
+          latitude: 41.9028,
+          longitude: 12.4964,
+          providerPlaceId: null,
+        },
+        days: [
+          {
+            id: 'd1',
+            dayNumber: 1,
+            items: [
+              {
+                id: 'item_far_retry',
+                title: 'ROMA RISTORANTE',
+                category: 'RESTAURANT',
+                latitude: 40.7128,
+                longitude: -74.006,
+                location: null,
+                providerPlaceId: null,
+                placeProvider: null,
+                googleMapsLink: null,
+              },
+            ],
+          },
+        ],
+      };
+      mockPrismaService.trip.findUnique.mockResolvedValue(trip);
+      placesServiceMock.searchPlaces.mockImplementation(
+        async (_query: string, opts?: { locationBias?: unknown }) => {
+          if (opts?.locationBias) {
+            throw new Error('bias rejected');
+          }
+          return [
+            {
+              latitude: 41.895,
+              longitude: 12.47,
+              providerPlaceId: 'place-roma-ristorante',
+              formattedAddress: 'Roma',
+            },
+          ];
+        },
+      );
+
+      const result = await service.findOne(ownerUserId, 'trip_coords_retry');
+      expect(result.days[0].items[0].latitude).toBe(41.895);
+      expect(result.days[0].items[0].longitude).toBe(12.47);
+    });
   });
 
   describe('Trip Accommodation Management (Phase 3)', () => {
@@ -225,6 +464,51 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
           userId: 'usr_owner_123',
         }),
       });
+    });
+
+    it('should geocode a manual address that arrives without coordinates', async () => {
+      mockPrismaService.trip.findUnique.mockResolvedValue({
+        id: 'trip_acc_1',
+        userId: 'owner_user',
+        destination: 'Roma',
+      });
+      placesServiceMock.searchPlaces.mockResolvedValue([
+        {
+          providerPlaceId: 'manual-place',
+          name: 'Via Nazionale',
+          formattedAddress: 'Via Nazionale, 22, Roma',
+          latitude: 41.901,
+          longitude: 12.494,
+        },
+      ]);
+      mockPrismaService.tripAccommodation.upsert.mockResolvedValue({
+        id: 'acc_manual',
+        latitude: 41.901,
+        longitude: 12.494,
+      });
+      mockPrismaService.tripDay.findFirst.mockResolvedValue(null);
+
+      await service.upsertAccommodation(
+        { userId: 'owner_user' },
+        'trip_acc_1',
+        {
+          name: 'Via Nazionale',
+          address: 'Via Nazionale, 22 · Centro · 00184',
+          neighborhood: 'Centro',
+          zipCode: '00184',
+        },
+      );
+
+      expect(placesServiceMock.searchPlaces).toHaveBeenCalled();
+      expect(mockPrismaService.tripAccommodation.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            latitude: 41.901,
+            longitude: 12.494,
+            providerPlaceId: 'manual-place',
+          }),
+        }),
+      );
     });
 
     it('should forbid non-owner non-admin from modifying accommodation', async () => {

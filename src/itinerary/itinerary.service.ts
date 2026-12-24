@@ -21,8 +21,11 @@ import {
   TicketStatus,
 } from '@prisma/client';
 import {
+  dayStartMinutes,
+  parseTimeToMinutes,
   recalculateDayTimeLabels,
   recalculateDayTransits,
+  rescheduleDayTimeLabels,
 } from '../trips/itinerary-schedule.util';
 import {
   AlternativeCandidate,
@@ -31,6 +34,12 @@ import {
   isAccessibleFromText,
 } from './alternatives-filters.util';
 import { priceLevelToNumeric } from '../places/providers/places-provider.interface';
+import {
+  isNearAnchor,
+  PlaceCoord,
+  readCoord,
+  resolveAnchor,
+} from './place-anchor.util';
 
 @Injectable()
 export class ItineraryService {
@@ -56,6 +65,7 @@ export class ItineraryService {
                 createdFromGuestJourneys: true,
                 purchases: true,
                 accommodation: true,
+                participants: true,
               },
             },
           },
@@ -67,7 +77,11 @@ export class ItineraryService {
 
     const isOwner = item.tripDay.trip.userId === userId;
     const isAdmin = role === 'ADMIN' || role === Role.ADMIN;
-    if (!isOwner && !isAdmin) {
+    const isGuest = (item.tripDay.trip.participants || []).some(
+      (participant) =>
+        participant.accepted === true && participant.acceptedById === userId,
+    );
+    if (!isOwner && !isAdmin && !isGuest) {
       throw new ForbiddenException('Acesso negado');
     }
 
@@ -163,6 +177,21 @@ export class ItineraryService {
       where: { id: itemId },
     });
 
+    const remaining = await this.prisma.itineraryItem.findMany({
+      where: { tripDayId },
+      orderBy: [{ order: 'asc' }, { id: 'asc' }],
+    });
+    if (remaining.length) {
+      await this.prisma.$transaction(
+        remaining.map((candidate, index) =>
+          this.prisma.itineraryItem.update({
+            where: { id: candidate.id },
+            data: { order: index + 1 },
+          }),
+        ),
+      );
+    }
+
     await recalculateDayTransits(tripDayId, this.prisma);
     await recalculateDayTimeLabels(tripDayId, this.prisma);
 
@@ -171,15 +200,52 @@ export class ItineraryService {
 
   async reorder(user: any, itemId: string, dto: ReorderItineraryItemDto) {
     const item = await this.findOneWithAuth(user, itemId);
-    const updated = await this.prisma.itineraryItem.update({
-      where: { id: itemId },
-      data: { order: dto.order },
+    const siblings = await this.prisma.itineraryItem.findMany({
+      where: { tripDayId: item.tripDayId },
+      orderBy: [{ order: 'asc' }, { id: 'asc' }],
+    });
+    const from = siblings.findIndex((candidate) => candidate.id === item.id);
+    if (from < 0) {
+      throw new NotFoundException('Item não encontrado');
+    }
+
+    const slotStarts = siblings.map((candidate) => {
+      const label = candidate.timeLabel;
+      if (!label) return null;
+      const start = label.includes('-') ? label.split('-')[0] : label;
+      return parseTimeToMinutes(start);
     });
 
-    await recalculateDayTransits(item.tripDayId, this.prisma);
-    await recalculateDayTimeLabels(item.tripDayId, this.prisma);
+    const ordered = [...siblings];
+    const [moving] = ordered.splice(from, 1);
+    let to = ordered.findIndex((candidate) => candidate.order === dto.order);
+    if (to < 0) {
+      to = Math.max(0, Math.min(ordered.length, dto.order - 1));
+    } else if (dto.order > item.order) {
+      // The app sends the neighbor's current order. After removal, that
+      // neighbor sits one slot earlier, so moving down lands after it.
+      to += 1;
+    }
+    ordered.splice(to, 0, moving);
 
-    return updated;
+    await this.prisma.$transaction(
+      ordered.map((candidate, index) =>
+        this.prisma.itineraryItem.update({
+          where: { id: candidate.id },
+          data: { order: index + 1 },
+        }),
+      ),
+    );
+
+    await recalculateDayTransits(item.tripDayId, this.prisma);
+    await rescheduleDayTimeLabels(
+      item.tripDayId,
+      this.prisma,
+      slotStarts,
+      dayStartMinutes(item.tripDay.trip.preferences),
+    );
+
+    return this.prisma.itineraryItem.findUnique({ where: { id: itemId } });
   }
 
   async getAlternatives(
@@ -200,6 +266,7 @@ export class ItineraryService {
     const existingTitles = new Set(
       dayItems.map((i) => i.title.toLowerCase().trim()),
     );
+    const anchor = await this.anchorForTrip(item.tripDay.trip, dayItems);
 
     const isFood = [
       ItineraryCategory.RESTAURANT,
@@ -237,8 +304,8 @@ export class ItineraryService {
                 description: rest.notes || rest.recommendedDish || null,
                 location: rest.address || trip.destination,
                 providerPlaceId: rest.providerPlaceId || null,
-                latitude: rest.latitude || null,
-                longitude: rest.longitude || null,
+                latitude: readCoord(rest.latitude, rest.longitude)?.latitude ?? null,
+                longitude: readCoord(rest.latitude, rest.longitude)?.longitude ?? null,
                 cost: rest.priceLevel ? rest.priceLevel * 20 : 0,
                 currency: 'EUR',
                 duration: 90,
@@ -262,8 +329,8 @@ export class ItineraryService {
                   attr.shortDescription || attr.fullDescription || null,
                 location: attr.address || trip.destination,
                 providerPlaceId: attr.providerPlaceId || null,
-                latitude: attr.latitude || null,
-                longitude: attr.longitude || null,
+                latitude: readCoord(attr.latitude, attr.longitude)?.latitude ?? null,
+                longitude: readCoord(attr.latitude, attr.longitude)?.longitude ?? null,
                 cost: attr.cost || 0,
                 currency: attr.currency || 'EUR',
                 duration: attr.duration || 60,
@@ -286,19 +353,24 @@ export class ItineraryService {
     // Google Places Search
     let placesCandidates: AlternativeCandidate[] = [];
     try {
+      const placesQuery = isFood
+        ? `restaurante em ${trip.destination}`
+        : `${item.category} ${trip.destination}`;
       const places = await this.placesService.searchPlaces(
-        `${item.category} ${trip.destination}`,
+        placesQuery,
+        this.biasFor(anchor),
       );
       placesCandidates = places.map((p) => {
         const numericPriceLevel = priceLevelToNumeric(p.priceLevel);
+        const coord = readCoord(p.latitude, p.longitude);
         return {
         title: p.name,
         category: item.category,
         description: null,
         location: p.formattedAddress || null,
         providerPlaceId: p.providerPlaceId,
-        latitude: p.latitude || null,
-        longitude: p.longitude || null,
+        latitude: coord?.latitude ?? null,
+        longitude: coord?.longitude ?? null,
         cost: numericPriceLevel ? numericPriceLevel * 15 : 0,
         currency: 'EUR',
         duration: isFood ? 90 : 60,
@@ -319,7 +391,12 @@ export class ItineraryService {
       placesCandidates = [];
     }
 
-    const allItems = [...baseCandidates, ...placesCandidates].filter(
+    const nearbyCandidates = await this.keepNearbyCandidates(
+      [...baseCandidates, ...placesCandidates],
+      String(trip.destination || ''),
+      anchor,
+    );
+    const allItems = nearbyCandidates.filter(
       (c) => !existingTitles.has(c.title.toLowerCase().trim()),
     );
 
@@ -377,6 +454,19 @@ export class ItineraryService {
         validatedPlaceId = null;
       }
     }
+
+    const resolved = await this.resolveNearbyPlace({
+      trip,
+      title: dto.title,
+      location,
+      latitude,
+      longitude,
+      providerPlaceId: validatedPlaceId,
+    });
+    latitude = resolved.latitude;
+    longitude = resolved.longitude;
+    location = resolved.location ?? location;
+    validatedPlaceId = resolved.providerPlaceId;
 
     let ticketStatus = dto.ticketStatus || TicketStatus.UNKNOWN;
     if (dto.category === ItineraryCategory.MUSEUM) {
@@ -440,6 +530,7 @@ export class ItineraryService {
     let longitude = dto.longitude ?? null;
     let location = dto.location ?? item.location;
     let imageUrl = dto.imageUrl?.trim() || null;
+    const trip = item.tripDay.trip;
     let rating = dto.rating ?? null;
     let priceRange = dto.priceRange?.trim() || null;
 
@@ -473,6 +564,19 @@ export class ItineraryService {
         validatedPlaceId = null;
       }
     }
+
+    const resolvedMeal = await this.resolveNearbyPlace({
+      trip,
+      title: dto.title,
+      location,
+      latitude,
+      longitude,
+      providerPlaceId: validatedPlaceId,
+    });
+    latitude = resolvedMeal.latitude;
+    longitude = resolvedMeal.longitude;
+    location = resolvedMeal.location ?? location;
+    validatedPlaceId = resolvedMeal.providerPlaceId;
 
     const dish = dto.notes ?? item.notes;
     const notes = encodeMealPinNotes({
@@ -558,6 +662,157 @@ export class ItineraryService {
     return {
       message: 'Recomendação removida; slot de refeição restaurado',
       item: finalItem,
+    };
+  }
+
+  private async searchNearbyPlace(query: string, anchor: PlaceCoord | null) {
+    if (!query) return null;
+    const attempts = anchor ? [this.biasFor(anchor), undefined] : [undefined];
+    for (const opts of attempts) {
+      try {
+        const hits = await this.placesService.searchPlaces(query, opts);
+        const hit = (hits || []).find((place) => {
+          const coord = readCoord(place?.latitude, place?.longitude);
+          if (!coord) return false;
+          if (!anchor) return true;
+          return isNearAnchor(coord, anchor);
+        });
+        if (hit) return hit;
+      } catch {
+        // Sem viés, a busca ainda pode achar o lugar do destino.
+      }
+    }
+    return null;
+  }
+
+  private biasFor(anchor: PlaceCoord | null) {
+    if (!anchor) return undefined;
+    return {
+      locationBias: {
+        latitude: anchor.latitude,
+        longitude: anchor.longitude,
+        radiusMeters: 50000,
+      },
+    };
+  }
+
+  private async anchorForTrip(
+    trip: {
+      id?: string;
+      destination?: string | null;
+      accommodation?: { latitude?: unknown; longitude?: unknown } | null;
+    },
+    knownItems: Array<{ latitude?: unknown; longitude?: unknown }> = [],
+  ): Promise<PlaceCoord | null> {
+    let items = knownItems;
+    if (trip.id && items.every((entry) => !readCoord(entry.latitude, entry.longitude))) {
+      items = await this.prisma.itineraryItem.findMany({
+        where: { tripDay: { tripId: trip.id } },
+        select: { latitude: true, longitude: true },
+      });
+    }
+    const local = resolveAnchor(trip.accommodation, items);
+    if (local) return local;
+    const destination = String(trip.destination || '').trim();
+    if (!destination) return null;
+    try {
+      const hits = await this.placesService.searchPlaces(destination);
+      const hit = (hits || []).find((place) =>
+        readCoord(place?.latitude, place?.longitude),
+      );
+      return hit ? readCoord(hit.latitude, hit.longitude) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async keepNearbyCandidates(
+    candidates: AlternativeCandidate[],
+    destination: string,
+    anchor: PlaceCoord | null,
+  ): Promise<AlternativeCandidate[]> {
+    const kept: AlternativeCandidate[] = [];
+    for (const original of candidates) {
+      let candidate = original;
+      let coord = readCoord(candidate.latitude, candidate.longitude);
+      if (!isNearAnchor(coord, anchor) || !coord) {
+        const query = [candidate.title, destination]
+          .map((part) => String(part || '').trim())
+          .filter(Boolean)
+          .join(', ');
+        try {
+          const hit = await this.searchNearbyPlace(query, anchor);
+          if (hit) {
+            coord = readCoord(hit.latitude, hit.longitude);
+            candidate = {
+              ...candidate,
+              latitude: coord?.latitude ?? null,
+              longitude: coord?.longitude ?? null,
+              providerPlaceId:
+                candidate.providerPlaceId || hit.providerPlaceId || null,
+              location: candidate.location || hit.formattedAddress || null,
+            };
+          }
+        } catch {
+          // Keep the original candidate only when it already has a nearby pin.
+        }
+      }
+      const resolved = readCoord(candidate.latitude, candidate.longitude);
+      if (anchor && !isNearAnchor(resolved, anchor)) continue;
+      kept.push(candidate);
+    }
+    return kept;
+  }
+
+  private async resolveNearbyPlace(input: {
+    trip: {
+      id?: string;
+      destination?: string | null;
+      accommodation?: { latitude?: unknown; longitude?: unknown } | null;
+    };
+    title: string;
+    location?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    providerPlaceId?: string | null;
+  }): Promise<{
+    latitude: number | null;
+    longitude: number | null;
+    location: string | null;
+    providerPlaceId: string | null;
+  }> {
+    const anchor = await this.anchorForTrip(input.trip);
+    const current = readCoord(input.latitude, input.longitude);
+    if (current && isNearAnchor(current, anchor)) {
+      return {
+        latitude: current.latitude,
+        longitude: current.longitude,
+        location: input.location ?? null,
+        providerPlaceId: input.providerPlaceId ?? null,
+      };
+    }
+
+    const destination = String(input.trip.destination || '').trim();
+    const query = [input.title, input.location, destination]
+      .map((part) => String(part || '').trim())
+      .filter(Boolean)
+      .join(', ');
+    const hit = await this.searchNearbyPlace(query, anchor);
+    if (hit) {
+      const coord = readCoord(hit.latitude, hit.longitude);
+      return {
+        latitude: coord?.latitude ?? null,
+        longitude: coord?.longitude ?? null,
+        location: input.location || hit.formattedAddress || null,
+        providerPlaceId: input.providerPlaceId || hit.providerPlaceId || null,
+      };
+    }
+
+    return {
+      latitude: null,
+      longitude: null,
+      location: input.location ?? null,
+      providerPlaceId: input.providerPlaceId ?? null,
     };
   }
 }
