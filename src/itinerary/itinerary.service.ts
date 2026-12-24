@@ -22,6 +22,7 @@ import {
 } from '@prisma/client';
 import {
   dayStartMinutes,
+  parseTimeToMinutes,
   recalculateDayTimeLabels,
   recalculateDayTransits,
   rescheduleDayTimeLabels,
@@ -182,6 +183,13 @@ export class ItineraryService {
       throw new NotFoundException('Item não encontrado');
     }
 
+    const slotStarts = siblings.map((candidate) => {
+      const label = candidate.timeLabel;
+      if (!label) return null;
+      const start = label.includes('-') ? label.split('-')[0] : label;
+      return parseTimeToMinutes(start);
+    });
+
     const ordered = [...siblings];
     const [moving] = ordered.splice(from, 1);
     let to = ordered.findIndex((candidate) => candidate.order === dto.order);
@@ -207,6 +215,7 @@ export class ItineraryService {
     await rescheduleDayTimeLabels(
       item.tripDayId,
       this.prisma,
+      slotStarts,
       dayStartMinutes(item.tripDay.trip.preferences),
     );
 

@@ -153,11 +153,16 @@ export async function recalculateDayTimeLabels(
   }
 }
 
-/** Rebuild every label from one day start, in the current item order. */
+/**
+ * Keep the day's existing clock slots after a reorder.
+ * The item that lands in slot i receives the start that slot already had,
+ * and only moves later when the previous stop plus transit overlaps it.
+ */
 export async function rescheduleDayTimeLabels(
   tripDayId: string,
   prisma: PrismaService,
-  startMinutes: number,
+  slotStarts: Array<number | null>,
+  fallbackStart: number,
 ): Promise<void> {
   const items = await prisma.itineraryItem.findMany({
     where: { tripDayId },
@@ -166,14 +171,25 @@ export async function rescheduleDayTimeLabels(
 
   if (!items.length) return;
 
-  let currentMinutes = startMinutes;
+  let previousEnd: number | null = null;
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
+    const slotStart = slotStarts[i];
+    let startMin =
+      slotStart != null
+        ? slotStart
+        : previousEnd != null
+          ? previousEnd
+          : fallbackStart;
+    if (previousEnd != null && startMin < previousEnd) {
+      startMin = previousEnd;
+    }
+
     const duration: number =
       item.duration && item.duration > 0 ? Number(item.duration) : 60;
-    const endMin: number = currentMinutes + duration;
-    const newTimeLabel = `${formatMinutesToTime(currentMinutes)} - ${formatMinutesToTime(endMin)}`;
+    const endMin: number = startMin + duration;
+    const newTimeLabel = `${formatMinutesToTime(startMin)} - ${formatMinutesToTime(endMin)}`;
 
     if (item.timeLabel !== newTimeLabel) {
       await prisma.itineraryItem.update({
@@ -186,7 +202,7 @@ export async function rescheduleDayTimeLabels(
       item.transitDurationMinutes && item.transitDurationMinutes > 0
         ? item.transitDurationMinutes
         : 15;
-    currentMinutes = endMin + transitMin;
+    previousEnd = endMin + transitMin;
   }
 }
 

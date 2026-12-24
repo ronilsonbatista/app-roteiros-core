@@ -64,7 +64,7 @@ describe('ItineraryScheduleUtil', () => {
       });
     });
 
-    it('reschedules a reordered day from the trip start instead of the old slot', async () => {
+    it('gives each reordered item the clock slot of its new position', async () => {
       const mockItems = [
         {
           id: 'item-2',
@@ -86,9 +86,12 @@ describe('ItineraryScheduleUtil', () => {
         },
       } as any;
 
-      await rescheduleDayTimeLabels('day-1', prismaMock, dayStartMinutes({
-        activityHours: { startTime: '09:00' },
-      }));
+      await rescheduleDayTimeLabels(
+        'day-1',
+        prismaMock,
+        [9 * 60, 17 * 60 + 26],
+        dayStartMinutes({ activityHours: { startTime: '09:00' } }),
+      );
 
       expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith({
         where: { id: 'item-2' },
@@ -96,7 +99,7 @@ describe('ItineraryScheduleUtil', () => {
       });
       expect(prismaMock.itineraryItem.update).toHaveBeenCalledWith({
         where: { id: 'item-1' },
-        data: { timeLabel: '10:07 - 11:07' },
+        data: { timeLabel: '17:26 - 18:26' },
       });
     });
   });
