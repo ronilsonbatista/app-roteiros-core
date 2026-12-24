@@ -21,8 +21,10 @@ import {
   TicketStatus,
 } from '@prisma/client';
 import {
+  dayStartMinutes,
   recalculateDayTimeLabels,
   recalculateDayTransits,
+  rescheduleDayTimeLabels,
 } from '../trips/itinerary-schedule.util';
 import {
   AlternativeCandidate,
@@ -202,7 +204,11 @@ export class ItineraryService {
     );
 
     await recalculateDayTransits(item.tripDayId, this.prisma);
-    await recalculateDayTimeLabels(item.tripDayId, this.prisma);
+    await rescheduleDayTimeLabels(
+      item.tripDayId,
+      this.prisma,
+      dayStartMinutes(item.tripDay.trip.preferences),
+    );
 
     return this.prisma.itineraryItem.findUnique({ where: { id: itemId } });
   }

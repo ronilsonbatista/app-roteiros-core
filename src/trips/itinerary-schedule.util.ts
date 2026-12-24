@@ -152,3 +152,50 @@ export async function recalculateDayTimeLabels(
     currentMinutes = endMin + transitMin;
   }
 }
+
+/** Rebuild every label from one day start, in the current item order. */
+export async function rescheduleDayTimeLabels(
+  tripDayId: string,
+  prisma: PrismaService,
+  startMinutes: number,
+): Promise<void> {
+  const items = await prisma.itineraryItem.findMany({
+    where: { tripDayId },
+    orderBy: { order: 'asc' },
+  });
+
+  if (!items.length) return;
+
+  let currentMinutes = startMinutes;
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const duration: number =
+      item.duration && item.duration > 0 ? Number(item.duration) : 60;
+    const endMin: number = currentMinutes + duration;
+    const newTimeLabel = `${formatMinutesToTime(currentMinutes)} - ${formatMinutesToTime(endMin)}`;
+
+    if (item.timeLabel !== newTimeLabel) {
+      await prisma.itineraryItem.update({
+        where: { id: item.id },
+        data: { timeLabel: newTimeLabel },
+      });
+    }
+
+    const transitMin =
+      item.transitDurationMinutes && item.transitDurationMinutes > 0
+        ? item.transitDurationMinutes
+        : 15;
+    currentMinutes = endMin + transitMin;
+  }
+}
+
+export function dayStartMinutes(preferences: unknown): number {
+  if (preferences && typeof preferences === 'object') {
+    const hours = (preferences as { activityHours?: { startTime?: string } })
+      .activityHours;
+    const parsed = parseTimeToMinutes(hours?.startTime);
+    if (parsed != null) return parsed;
+  }
+  return 9 * 60;
+}
