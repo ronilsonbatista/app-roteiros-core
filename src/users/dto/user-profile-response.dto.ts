@@ -27,6 +27,13 @@ export class UserMeDto {
     type: String,
   })
   photoUrl: string | null;
+
+  @ApiPropertyOptional({
+    example: '+55 11 91234-5678',
+    nullable: true,
+    type: String,
+  })
+  phone: string | null;
 }
 
 export class UserProfileResponseDto {

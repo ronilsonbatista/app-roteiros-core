@@ -29,6 +29,13 @@ export class ParticipantsService {
       );
 
     const email = this.normalizeEmail(dto.email);
+    const owner = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true },
+    });
+    if (owner && this.normalizeEmail(owner.email) === email) {
+      throw new BadRequestException('Não é possível convidar o próprio e-mail');
+    }
 
     const existing = await this.prisma.tripParticipant.findUnique({
       where: { tripId_email: { tripId, email } },
@@ -47,13 +54,35 @@ export class ParticipantsService {
       },
     });
 
-    this.logger.log(
-      `[MOCK EMAIL] Convite enviado para ${email}. Token: ${inviteToken}`,
-    );
+    this.logger.log(`[MOCK EMAIL] Convite registrado para ${email}.`);
 
     return {
       message: 'Convite enviado com sucesso',
       participantId: participant.id,
+    };
+  }
+
+  private toPublicParticipant(participant: {
+    id: string;
+    tripId: string;
+    email: string;
+    role: string;
+    accepted: boolean;
+    acceptedById: string | null;
+    invitedById: string | null;
+    welcomeSeenAt: Date | null;
+    createdAt: Date;
+  }) {
+    return {
+      id: participant.id,
+      tripId: participant.tripId,
+      email: participant.email,
+      role: participant.role,
+      accepted: participant.accepted,
+      acceptedById: participant.acceptedById,
+      invitedById: participant.invitedById,
+      welcomeSeenAt: participant.welcomeSeenAt,
+      createdAt: participant.createdAt,
     };
   }
 
@@ -65,10 +94,11 @@ export class ParticipantsService {
         'Apenas o dono da viagem pode listar participantes',
       );
 
-    return this.prisma.tripParticipant.findMany({
+    const participants = await this.prisma.tripParticipant.findMany({
       where: { tripId },
       orderBy: { createdAt: 'asc' },
     });
+    return participants.map((participant) => this.toPublicParticipant(participant));
   }
 
   async remove(userId: string, tripId: string, participantId: string) {
@@ -89,18 +119,47 @@ export class ParticipantsService {
     return this.prisma.tripParticipant.delete({ where: { id: participantId } });
   }
 
-  async acceptInvite(userId: string, userEmail: string, dto: AcceptInviteDto) {
-    const participant = await this.prisma.tripParticipant.findUnique({
-      where: { inviteToken: dto.inviteToken },
-      include: { trip: true },
-    });
+  private async findInviteForUser(
+    userEmail: string,
+    dto: { inviteToken?: string; tripId?: string; participantId?: string },
+  ) {
+    const email = this.normalizeEmail(userEmail);
+    let participant = null;
+    if (dto.inviteToken) {
+      participant = await this.prisma.tripParticipant.findUnique({
+        where: { inviteToken: dto.inviteToken },
+        include: { trip: true },
+      });
+    } else if (dto.participantId) {
+      participant = await this.prisma.tripParticipant.findUnique({
+        where: { id: dto.participantId },
+        include: { trip: true },
+      });
+    } else if (dto.tripId) {
+      participant = await this.prisma.tripParticipant.findUnique({
+        where: { tripId_email: { tripId: dto.tripId, email } },
+        include: { trip: true },
+      });
+    }
 
     if (!participant)
       throw new NotFoundException('Convite inválido ou não encontrado');
-    if (participant.accepted)
-      throw new BadRequestException('Este convite já foi aceito');
-    if (this.normalizeEmail(participant.email) !== this.normalizeEmail(userEmail))
+    if (this.normalizeEmail(participant.email) !== email)
       throw new ForbiddenException('Este convite não pertence a este e-mail');
+    return participant;
+  }
+
+  async acceptInvite(userId: string, userEmail: string, dto: AcceptInviteDto) {
+    const participant = await this.findInviteForUser(userEmail, dto);
+    if (participant.accepted) {
+      if (participant.acceptedById === userId) {
+        return {
+          message: 'Convite aceito com sucesso',
+          tripId: participant.tripId,
+        };
+      }
+      throw new BadRequestException('Este convite já foi aceito');
+    }
 
     await this.prisma.tripParticipant.update({
       where: { id: participant.id },
@@ -116,28 +175,59 @@ export class ParticipantsService {
     };
   }
 
-  /**
-   * After login/signup/OTP: associate pending email invites to the user.
-   * Leaves welcomeSeenAt null so Home guest modal can show.
-   */
-  async claimPendingInvites(userId: string, email: string) {
-    const normalized = this.normalizeEmail(email);
-    const result = await this.prisma.tripParticipant.updateMany({
+  async declineInvite(userId: string, userEmail: string, dto: AcceptInviteDto) {
+    const participant = await this.findInviteForUser(userEmail, dto);
+    if (participant.accepted) {
+      throw new BadRequestException('Este convite já foi aceito');
+    }
+
+    await this.prisma.tripParticipant.delete({ where: { id: participant.id } });
+    this.logger.log(`Convite recusado pelo usuário ${userId}`);
+
+    return {
+      message: 'Convite recusado',
+      tripId: participant.tripId,
+    };
+  }
+
+  async listPendingInvites(userEmail: string) {
+    const email = this.normalizeEmail(userEmail);
+    const invites = await this.prisma.tripParticipant.findMany({
       where: {
-        email: { equals: normalized, mode: 'insensitive' },
+        email: { equals: email, mode: 'insensitive' },
         accepted: false,
       },
-      data: {
-        accepted: true,
-        acceptedById: userId,
+      include: {
+        trip: {
+          select: {
+            id: true,
+            title: true,
+            destination: true,
+            coverImage: true,
+          },
+        },
       },
+      orderBy: { createdAt: 'asc' },
     });
-    if (result.count > 0) {
-      this.logger.log(
-        `Auto-claimed ${result.count} pending trip invite(s) for ${normalized}`,
-      );
-    }
-    return result.count;
+
+    return {
+      items: invites.map((invite) => ({
+        tripId: invite.tripId,
+        participantId: invite.id,
+        role: invite.role,
+        isGuest: true as const,
+        welcomeSeenAt: invite.welcomeSeenAt,
+        trip: invite.trip,
+      })),
+    };
+  }
+
+  /**
+   * Mantido para compatibilidade. Login não aceita mais convites sozinho:
+   * o convidado precisa aceitar ou recusar no modal da Home.
+   */
+  async claimPendingInvites(_userId: string, _email: string) {
+    return 0;
   }
 
   async getSharedTrips(userId: string) {

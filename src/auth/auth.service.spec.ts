@@ -42,7 +42,8 @@ describe('AuthService', () => {
 
     usersService = {
       findByEmail: jest.fn(),
-      findById: jest.fn(),
+      findById: jest.fn().mockResolvedValue({ sessionVersion: 0 }),
+      bumpSessionVersion: jest.fn().mockResolvedValue(undefined),
       create: jest.fn(),
     };
 
@@ -154,10 +155,7 @@ describe('AuthService', () => {
       expect(response.accessToken).toBe('mock_jwt_token');
       expect(response.user.email).toBe('test@2go.com');
       expect(prisma.user.create).toHaveBeenCalled();
-      expect(participantsService.claimPendingInvites).toHaveBeenCalledWith(
-        'user_new',
-        'test@2go.com',
-      );
+      expect(participantsService.claimPendingInvites).not.toHaveBeenCalled();
     });
 
     it('should throw error for invalid code', async () => {

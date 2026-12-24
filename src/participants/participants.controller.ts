@@ -18,6 +18,7 @@ import {
 import { ParticipantsService } from './participants.service';
 import { InviteParticipantDto } from './dto/invite-participant.dto';
 import { AcceptInviteDto } from './dto/accept-invite.dto';
+import { DeclineInviteDto } from './dto/decline-invite.dto';
 import {
   AcceptInviteResponseDto,
   InviteParticipantResponseDto,
@@ -94,6 +95,20 @@ export class ParticipantsController {
   })
   acceptInvite(@CurrentUser() user: any, @Body() dto: AcceptInviteDto) {
     return this.participantsService.acceptInvite(user.userId, user.email, dto);
+  }
+
+  @Post('trip-invites/decline')
+  @ApiOperation({ summary: 'Recusar um convite de viagem pendente' })
+  declineInvite(@CurrentUser() user: any, @Body() dto: DeclineInviteDto) {
+    return this.participantsService.declineInvite(user.userId, user.email, dto);
+  }
+
+  @Get('users/me/trip-invites/pending')
+  @ApiOperation({
+    summary: 'Listar convites pendentes do e-mail autenticado, sem aceitar',
+  })
+  listPendingInvites(@CurrentUser() user: any) {
+    return this.participantsService.listPendingInvites(user.email);
   }
 
   @Get('users/me/shared-trips')

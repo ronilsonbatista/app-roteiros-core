@@ -110,10 +110,23 @@ export class TripDaysService {
       }
     }
 
-    const { providerPlaceId: _p, placeProvider: _pp, ...rest } = dto;
+    const { providerPlaceId: _p, placeProvider: _pp, order, ...rest } = dto;
+    let resolvedOrder = order;
+    if (resolvedOrder == null) {
+      const last = await this.prisma.itineraryItem.findFirst({
+        where: { tripDayId: dayId },
+        orderBy: { order: 'desc' },
+        select: { order: true },
+      });
+      resolvedOrder = (last?.order ?? 0) + 1;
+    }
+    if (resolvedOrder == null) {
+      resolvedOrder = 1;
+    }
     const item = await this.prisma.itineraryItem.create({
       data: {
         ...rest,
+        order: resolvedOrder,
         location: location ?? undefined,
         latitude: latitude ?? undefined,
         longitude: longitude ?? undefined,

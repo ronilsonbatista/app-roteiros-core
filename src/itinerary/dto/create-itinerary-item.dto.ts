@@ -92,9 +92,10 @@ export class CreateItineraryItemDto {
   @IsString()
   notes?: string;
 
-  @ApiProperty({ example: 1 })
+  @ApiPropertyOptional({ example: 1, description: 'Se omitido, o Core acrescenta no fim do dia.' })
+  @IsOptional()
   @IsNumber()
-  order: number;
+  order?: number;
 
   @ApiPropertyOptional({ default: true })
   @IsOptional()

@@ -23,4 +23,21 @@ export class UsersService {
       where: { id },
     });
   }
+
+  async updateMe(
+    userId: string,
+    data: { fullName?: string; phone?: string | null },
+  ): Promise<User> {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data,
+    });
+  }
+
+  async bumpSessionVersion(userId: string): Promise<void> {
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { sessionVersion: { increment: 1 } },
+    });
+  }
 }

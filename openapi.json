@@ -149,6 +149,70 @@
         "tags": [
           "Users - App"
         ]
+      },
+      "patch": {
+        "operationId": "UsersController_updateProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Perfil atualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/UserProfileResponseDto"
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atualizar nome e telefone do usuário autenticado",
+        "tags": [
+          "Users - App"
+        ]
       }
     },
     "/users/admin": {
@@ -1131,6 +1195,128 @@
           }
         ],
         "summary": "Aceitar um convite de viagem",
+        "tags": [
+          "Participants - App"
+        ]
+      }
+    },
+    "/trip-invites/decline": {
+      "post": {
+        "operationId": "ParticipantsController_declineInvite",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineInviteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recusar um convite de viagem pendente",
+        "tags": [
+          "Participants - App"
+        ]
+      }
+    },
+    "/users/me/trip-invites/pending": {
+      "get": {
+        "operationId": "ParticipantsController_listPendingInvites",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar convites pendentes do e-mail autenticado, sem aceitar",
         "tags": [
           "Participants - App"
         ]
@@ -17687,6 +17873,11 @@
             "type": "string",
             "example": "https://cdn.2go.travel/avatars/maria.jpg",
             "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "example": "+55 11 91234-5678",
+            "nullable": true
           }
         },
         "required": [
@@ -17711,6 +17902,24 @@
           "message",
           "user"
         ]
+      },
+      "UpdateMeDto": {
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "example": "Maria Silva"
+          },
+          "displayName": {
+            "type": "string",
+            "example": "Maria Silva"
+          },
+          "phone": {
+            "type": "object",
+            "example": "+55 11 91234-5678",
+            "nullable": true
+          }
+        }
       },
       "UserAdminCheckResponseDto": {
         "type": "object",
@@ -17957,11 +18166,14 @@
         "properties": {
           "inviteToken": {
             "type": "string"
+          },
+          "tripId": {
+            "type": "string"
+          },
+          "participantId": {
+            "type": "string"
           }
-        },
-        "required": [
-          "inviteToken"
-        ]
+        }
       },
       "AcceptInviteResponseDto": {
         "type": "object",
@@ -17979,6 +18191,20 @@
           "message",
           "tripId"
         ]
+      },
+      "DeclineInviteDto": {
+        "type": "object",
+        "properties": {
+          "inviteToken": {
+            "type": "string"
+          },
+          "tripId": {
+            "type": "string"
+          },
+          "participantId": {
+            "type": "string"
+          }
+        }
       },
       "ItineraryItemDto": {
         "type": "object",
@@ -19310,7 +19536,8 @@
           },
           "order": {
             "type": "number",
-            "example": 1
+            "example": 1,
+            "description": "Se omitido, o Core acrescenta no fim do dia."
           },
           "isEditable": {
             "type": "boolean",
@@ -19352,8 +19579,7 @@
         },
         "required": [
           "title",
-          "category",
-          "order"
+          "category"
         ]
       },
       "MealRecommendationItemDto": {
@@ -19718,7 +19944,8 @@
           },
           "order": {
             "type": "number",
-            "example": 1
+            "example": 1,
+            "description": "Se omitido, o Core acrescenta no fim do dia."
           },
           "isEditable": {
             "type": "boolean",

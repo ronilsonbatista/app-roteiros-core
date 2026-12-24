@@ -35,6 +35,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Usuário arquivado');
     }
 
+    const tokenVersion = typeof payload.sv === 'number' ? payload.sv : 0;
+    if (tokenVersion !== (user.sessionVersion ?? 0)) {
+      throw new UnauthorizedException('Sessão encerrada');
+    }
+
     // O retorno deste método é injetado no request (req.user)
     return {
       userId: payload.sub,
