@@ -13,6 +13,7 @@ import { isTripLocked } from './trips.util';
 import { Role } from '@prisma/client';
 import { recalculateDayTransits } from './itinerary-schedule.util';
 import { toPrismaDateTime } from '../common/datetime/prisma-datetime';
+import { weatherIconFromCode } from './trip-weather';
 
 @Injectable()
 export class TripsService {
@@ -111,6 +112,69 @@ export class TripsService {
     }
 
     return withGuestFlag(tripData);
+  }
+
+  async getWeather(userId: string, tripId: string) {
+    const trip = await this.findOne(userId, tripId, true);
+    const days = Array.isArray((trip as any).days) ? (trip as any).days : [];
+    let latitude: number | null = null;
+    let longitude: number | null = null;
+    for (const day of days) {
+      for (const item of day.items || []) {
+        if (item?.latitude != null && item?.longitude != null) {
+          latitude = Number(item.latitude);
+          longitude = Number(item.longitude);
+          break;
+        }
+      }
+      if (latitude != null && longitude != null) break;
+    }
+    if (latitude == null || longitude == null) {
+      const destination = String((trip as any).destination || '').trim();
+      if (destination) {
+        try {
+          const hits = await this.placesService.searchPlaces(destination);
+          const hit = (hits || []).find(
+            (place) => place?.latitude != null && place?.longitude != null,
+          );
+          if (hit) {
+            latitude = Number(hit.latitude);
+            longitude = Number(hit.longitude);
+          }
+        } catch {
+          // Sem coordenada, o app simplesmente não mostra ícone.
+        }
+      }
+    }
+    if (latitude == null || longitude == null) {
+      return { days: [] };
+    }
+
+    const url =
+      'https://api.open-meteo.com/v1/forecast' +
+      `?latitude=${encodeURIComponent(String(latitude))}` +
+      `&longitude=${encodeURIComponent(String(longitude))}` +
+      '&daily=weather_code,temperature_2m_max' +
+      '&timezone=auto&forecast_days=16';
+    const response = await fetch(url);
+    if (!response.ok) {
+      return { days: [] };
+    }
+    const payload = (await response.json()) as {
+      daily?: { time?: string[]; weather_code?: number[]; temperature_2m_max?: number[] };
+    };
+    const times = payload.daily?.time || [];
+    return {
+      days: times.map((date, index) => {
+        const code = payload.daily?.weather_code?.[index] ?? null;
+        return {
+          date,
+          weatherCode: code,
+          icon: weatherIconFromCode(code),
+          temperatureMax: payload.daily?.temperature_2m_max?.[index] ?? null,
+        };
+      }),
+    };
   }
 
   async update(userId: string, tripId: string, dto: UpdateTripDto) {
