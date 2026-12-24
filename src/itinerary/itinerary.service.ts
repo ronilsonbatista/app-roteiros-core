@@ -171,15 +171,40 @@ export class ItineraryService {
 
   async reorder(user: any, itemId: string, dto: ReorderItineraryItemDto) {
     const item = await this.findOneWithAuth(user, itemId);
-    const updated = await this.prisma.itineraryItem.update({
-      where: { id: itemId },
-      data: { order: dto.order },
+    const siblings = await this.prisma.itineraryItem.findMany({
+      where: { tripDayId: item.tripDayId },
+      orderBy: [{ order: 'asc' }, { id: 'asc' }],
     });
+    const from = siblings.findIndex((candidate) => candidate.id === item.id);
+    if (from < 0) {
+      throw new NotFoundException('Item não encontrado');
+    }
+
+    const ordered = [...siblings];
+    const [moving] = ordered.splice(from, 1);
+    let to = ordered.findIndex((candidate) => candidate.order === dto.order);
+    if (to < 0) {
+      to = Math.max(0, Math.min(ordered.length, dto.order - 1));
+    } else if (dto.order > item.order) {
+      // The app sends the neighbor's current order. After removal, that
+      // neighbor sits one slot earlier, so moving down lands after it.
+      to += 1;
+    }
+    ordered.splice(to, 0, moving);
+
+    await this.prisma.$transaction(
+      ordered.map((candidate, index) =>
+        this.prisma.itineraryItem.update({
+          where: { id: candidate.id },
+          data: { order: index + 1 },
+        }),
+      ),
+    );
 
     await recalculateDayTransits(item.tripDayId, this.prisma);
     await recalculateDayTimeLabels(item.tripDayId, this.prisma);
 
-    return updated;
+    return this.prisma.itineraryItem.findUnique({ where: { id: itemId } });
   }
 
   async getAlternatives(
