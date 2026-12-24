@@ -1,4 +1,11 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Patch,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
@@ -14,6 +21,7 @@ import {
   UserAdminCheckResponseDto,
   UserProfileResponseDto,
 } from './dto/user-profile-response.dto';
+import { UpdateMeDto } from './dto/update-me.dto';
 
 @ApiTags('Users - App')
 @ApiBearerAuth()
@@ -41,6 +49,49 @@ export class UsersController {
         id: user.userId,
         displayName: dbUser?.fullName ?? null,
         photoUrl: dbUser?.photoUrl ?? null,
+        phone: dbUser?.phone ?? null,
+      },
+    };
+  }
+
+  @Patch('me')
+  @ApiOperation({ summary: 'Atualizar nome e telefone do usuário autenticado' })
+  @ApiResponse({ status: 200, description: 'Perfil atualizado.', type: UserProfileResponseDto })
+  async updateProfile(@CurrentUser() user: any, @Body() dto: UpdateMeDto) {
+    const fullName = (dto.fullName ?? dto.displayName)?.trim();
+    if (dto.fullName !== undefined || dto.displayName !== undefined) {
+      if (!fullName) {
+        throw new BadRequestException('Nome completo é obrigatório');
+      }
+    }
+
+    const phone =
+      dto.phone === undefined
+        ? undefined
+        : dto.phone === null
+          ? null
+          : dto.phone.trim() || null;
+
+    if (phone) {
+      const digits = phone.replace(/\D/g, '');
+      if (digits.length < 8 || digits.length > 15) {
+        throw new BadRequestException('Telefone inválido');
+      }
+    }
+
+    const dbUser = await this.usersService.updateMe(user.userId, {
+      ...(fullName ? { fullName } : {}),
+      ...(phone !== undefined ? { phone } : {}),
+    });
+
+    return {
+      message: 'Perfil atualizado.',
+      user: {
+        ...user,
+        id: user.userId,
+        displayName: dbUser.fullName ?? null,
+        photoUrl: dbUser.photoUrl ?? null,
+        phone: dbUser.phone ?? null,
       },
     };
   }

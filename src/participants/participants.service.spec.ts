@@ -20,6 +20,9 @@ describe('ParticipantsService', () => {
       trip: {
         findUnique: jest.fn(),
       },
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ email: 'owner@2go.com' }),
+      },
       tripParticipant: {
         findUnique: jest.fn(),
         findFirst: jest.fn(),
@@ -65,6 +68,14 @@ describe('ParticipantsService', () => {
           }),
         }),
       );
+    });
+
+    it('rejects inviting the owner email', async () => {
+      prisma.trip.findUnique.mockResolvedValue({ id: tripId, userId: ownerId });
+      prisma.user.findUnique.mockResolvedValue({ email: 'Owner@2go.com' });
+      await expect(
+        service.invite(ownerId, tripId, { email: 'owner@2go.com' }),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('rejects non-owner', async () => {
@@ -113,15 +124,32 @@ describe('ParticipantsService', () => {
   });
 
   describe('claimPendingInvites', () => {
-    it('marks pending invites accepted for email', async () => {
-      prisma.tripParticipant.updateMany.mockResolvedValue({ count: 2 });
+    it('does not auto-accept pending invites on login', async () => {
       const count = await service.claimPendingInvites('user_g', guestEmail);
-      expect(count).toBe(2);
-      expect(prisma.tripParticipant.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: { accepted: true, acceptedById: 'user_g' },
-        }),
-      );
+      expect(count).toBe(0);
+      expect(prisma.tripParticipant.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('declineInvite', () => {
+    it('deletes a pending invite for the matching email', async () => {
+      prisma.tripParticipant.findUnique.mockResolvedValue({
+        id: 'p1',
+        tripId,
+        email: guestEmail,
+        accepted: false,
+        inviteToken: 'tok',
+        trip: { id: tripId },
+      });
+      prisma.tripParticipant.delete.mockResolvedValue({ id: 'p1' });
+
+      const result = await service.declineInvite('user_g', guestEmail, {
+        tripId,
+      });
+      expect(result.tripId).toBe(tripId);
+      expect(prisma.tripParticipant.delete).toHaveBeenCalledWith({
+        where: { id: 'p1' },
+      });
     });
   });
 

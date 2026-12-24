@@ -4,7 +4,7 @@ import { UsersService } from './users.service';
 
 describe('UsersController', () => {
   let controller: UsersController;
-  const usersService = { findById: jest.fn() };
+  const usersService = { findById: jest.fn(), updateMe: jest.fn() };
 
   beforeEach(async () => {
     jest.resetAllMocks();
@@ -63,6 +63,38 @@ describe('UsersController', () => {
 
       expect(JSON.stringify(res)).not.toContain('secret');
       expect(res.user).not.toHaveProperty('passwordHash');
+    });
+
+    it('retorna phone quando existe', async () => {
+      usersService.findById.mockResolvedValue({
+        fullName: 'Ana',
+        photoUrl: null,
+        phone: '+55 11 91234-5678',
+      });
+      const res = await controller.getProfile(jwtUser);
+      expect(res.user.phone).toBe('+55 11 91234-5678');
+    });
+  });
+
+  describe('updateProfile', () => {
+    const jwtUser = { userId: 'u1', email: 'a@b.com', role: 'USER' };
+
+    it('grava nome e telefone', async () => {
+      usersService.updateMe.mockResolvedValue({
+        fullName: 'Ana QA',
+        photoUrl: null,
+        phone: '+39 06 12345678',
+      });
+      const res = await controller.updateProfile(jwtUser, {
+        fullName: 'Ana QA',
+        phone: '+39 06 12345678',
+      });
+      expect(usersService.updateMe).toHaveBeenCalledWith('u1', {
+        fullName: 'Ana QA',
+        phone: '+39 06 12345678',
+      });
+      expect(res.user.displayName).toBe('Ana QA');
+      expect(res.user.phone).toBe('+39 06 12345678');
     });
   });
 });

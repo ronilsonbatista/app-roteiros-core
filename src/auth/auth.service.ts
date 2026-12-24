@@ -58,8 +58,6 @@ export class AuthService {
       passwordHash,
     });
 
-    await this.participantsService.claimPendingInvites(user.id, user.email);
-
     return {
       message: 'Usuário registrado com sucesso',
       userId: user.id,
@@ -113,13 +111,17 @@ export class AuthService {
       );
     }
 
-    await this.participantsService.claimPendingInvites(user.id, user.email);
-
     return this.generateTokens(user.id, user.email, user.role);
   }
 
   private async generateTokens(userId: string, email: string, role: string) {
-    const payload = { sub: userId, email, role };
+    const account = await this.usersService.findById(userId);
+    const payload = {
+      sub: userId,
+      email,
+      role,
+      sv: account?.sessionVersion ?? 0,
+    };
 
     const accessExpiresIn = process.env.JWT_EXPIRES_IN || '8h';
     const refreshExpiresIn = process.env.JWT_REFRESH_EXPIRES_IN || '30d';
@@ -195,6 +197,14 @@ export class AuthService {
       }
 
       if (!isValidToken) {
+        throw new HttpException(
+          { message: 'Refresh token inválido ou revogado', code: AuthErrorCode.AUTH_REFRESH_TOKEN_INVALID },
+          HttpStatus.UNAUTHORIZED,
+        );
+      }
+
+      const tokenVersion = typeof payload.sv === 'number' ? payload.sv : 0;
+      if (tokenVersion !== (user.sessionVersion ?? 0)) {
         throw new HttpException(
           { message: 'Refresh token inválido ou revogado', code: AuthErrorCode.AUTH_REFRESH_TOKEN_INVALID },
           HttpStatus.UNAUTHORIZED,
@@ -377,8 +387,6 @@ export class AuthService {
       });
     }
 
-    await this.participantsService.claimPendingInvites(user.id, user.email);
-
     const tokens = await this.generateTokens(user.id, user.email, user.role);
 
     return {
@@ -410,8 +418,10 @@ export class AuthService {
       }
     } else {
       await this.logoutAll(userId);
+      return { message: 'Sessão encerrada com sucesso.' };
     }
 
+    await this.usersService.bumpSessionVersion(userId);
     return { message: 'Sessão encerrada com sucesso.' };
   }
 
@@ -420,6 +430,7 @@ export class AuthService {
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await this.usersService.bumpSessionVersion(userId);
 
     return { message: 'Todas as sessões ativas foram encerradas.' };
   }

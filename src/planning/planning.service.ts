@@ -266,13 +266,15 @@ export class PlanningService {
         });
       }
       if (dest.arrivalDate && dest.departureDate) {
-        const arrival = new Date(dest.arrivalDate);
-        const departure = new Date(dest.departureDate);
-        if (arrival >= departure) {
+        const arrivalTime = dest.arrivalTime || '00:00';
+        const departureTime = dest.departureTime || '00:00';
+        const arrival = new Date(`${dest.arrivalDate}T${arrivalTime}:00`);
+        const departure = new Date(`${dest.departureDate}T${departureTime}:00`);
+        if (!(arrival < departure)) {
           throw new BadRequestException({
             statusCode: 400,
             code: 'PLANNING_INVALID_DESTINATIONS',
-            message: `Data de chegada (${dest.arrivalDate}) deve ser anterior à data de partida (${dest.departureDate}) no destino ${dest.name}`,
+            message: `Chegada (${dest.arrivalDate} ${arrivalTime}) deve ser anterior à partida (${dest.departureDate} ${departureTime}) no destino ${dest.name}`,
           });
         }
       }

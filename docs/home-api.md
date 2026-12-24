@@ -52,7 +52,9 @@ Migration: `20261118120000_add_home_destinations_fields` (colunas nulas: `slug`,
 
 ## 2. `GET /users/me` (Bearer)
 
-Formato anterior mantido; `user` ganhou `id`, `displayName` (fullName) e `photoUrl` (`null` sem foto).
+Formato anterior mantido; `user` ganhou `id`, `displayName` (fullName), `photoUrl` (`null` sem foto) e `phone` (`null` sem telefone).
+
+`PATCH /users/me` atualiza `fullName` (ou `displayName`) e `phone`. Telefone vazio limpa o campo. E-mail e CPF não são alterados por esta rota.
 
 ```bash
 curl -s "$BASE/users/me" -H "Authorization: Bearer $ACCESS_TOKEN"
