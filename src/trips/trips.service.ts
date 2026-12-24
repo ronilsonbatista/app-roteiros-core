@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
@@ -22,6 +23,8 @@ import {
 
 @Injectable()
 export class TripsService {
+  private readonly logger = new Logger(TripsService.name);
+
   constructor(
     private prisma: PrismaService,
     private placesService: PlacesService,
@@ -454,6 +457,9 @@ export class TripsService {
           },
         }
       : undefined;
+    this.logger.log(
+      `coord-repair start items=${allItems.length} anchor=${anchor ? 'yes' : 'no'} stay=${trip.accommodation ? 'yes' : 'no'}`,
+    );
 
     for (const day of trip.days || []) {
       for (const item of day.items || []) {
@@ -525,6 +531,7 @@ export class TripsService {
           });
           item.latitude = latitude;
           item.longitude = longitude;
+          this.logger.log(`coord-repair updated ${item.id}`);
           item.providerPlaceId = providerPlaceId;
           if (!item.location && hit.formattedAddress) {
             item.location = hit.formattedAddress;
