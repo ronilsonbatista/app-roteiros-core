@@ -59,6 +59,7 @@ export class ItineraryService {
                 createdFromGuestJourneys: true,
                 purchases: true,
                 accommodation: true,
+                participants: true,
               },
             },
           },
@@ -70,7 +71,11 @@ export class ItineraryService {
 
     const isOwner = item.tripDay.trip.userId === userId;
     const isAdmin = role === 'ADMIN' || role === Role.ADMIN;
-    if (!isOwner && !isAdmin) {
+    const isGuest = (item.tripDay.trip.participants || []).some(
+      (participant) =>
+        participant.accepted === true && participant.acceptedById === userId,
+    );
+    if (!isOwner && !isAdmin && !isGuest) {
       throw new ForbiddenException('Acesso negado');
     }
 

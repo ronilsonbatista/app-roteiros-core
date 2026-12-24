@@ -139,6 +139,55 @@ describe('ItineraryService (Phase 3 Controls & Substitutions)', () => {
 
       expect(result.verifiedDetails).toBeNull();
     });
+
+    it('lets an accepted guest open the itinerary item', async () => {
+      const mockItem = {
+        id: 'item-guest',
+        title: 'Coliseu',
+        providerPlaceId: null,
+        tripDay: {
+          dayNumber: 1,
+          trip: {
+            userId: 'user-owner',
+            createdFromGuestJourneys: [],
+            purchases: [],
+            participants: [
+              { accepted: true, acceptedById: 'user-guest' },
+            ],
+          },
+        },
+      };
+      prismaMock.itineraryItem.findUnique.mockResolvedValue(mockItem);
+
+      const result = await service.findOne(
+        { userId: 'user-guest' },
+        'item-guest',
+      );
+
+      expect(result.title).toBe('Coliseu');
+    });
+
+    it('rejects a user who is neither owner nor accepted guest', async () => {
+      const mockItem = {
+        id: 'item-guest',
+        title: 'Coliseu',
+        providerPlaceId: null,
+        tripDay: {
+          dayNumber: 1,
+          trip: {
+            userId: 'user-owner',
+            createdFromGuestJourneys: [],
+            purchases: [],
+            participants: [],
+          },
+        },
+      };
+      prismaMock.itineraryItem.findUnique.mockResolvedValue(mockItem);
+
+      await expect(
+        service.findOne({ userId: 'user-stranger' }, 'item-guest'),
+      ).rejects.toThrow(ForbiddenException);
+    });
   });
 
   describe('update (Duration & Schedule Recalculation)', () => {

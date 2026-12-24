@@ -81,6 +81,8 @@ export class TripsService {
       throw new ForbiddenException('Acesso negado');
     }
 
+    await this.fillMissingCoordinates(trip);
+
     // Check if this trip is a paid product trip subject to entitlement gating
     const isLocked = isTripLocked(trip);
 
@@ -362,5 +364,149 @@ export class TripsService {
     }
 
     return { message: 'Hospedagem removida com sucesso' };
+  }
+
+  /**
+   * Existing itineraries can reach the map with empty coordinates.
+   * Look the place up once, persist it, and return the filled item.
+   */
+  private async fillMissingCoordinates(trip: {
+    destination: string;
+    days: Array<{
+      items: Array<{
+        id: string;
+        title: string;
+        category?: string | null;
+        latitude: unknown;
+        longitude: unknown;
+        location?: string | null;
+        providerPlaceId?: string | null;
+        placeProvider?: string | null;
+        googleMapsLink?: string | null;
+      }>;
+    }>;
+    accommodation?: {
+      id?: string;
+      name?: string | null;
+      address?: string | null;
+      latitude: unknown;
+      longitude: unknown;
+      providerPlaceId?: string | null;
+    } | null;
+  }) {
+    const destination = String(trip.destination || '').trim();
+    for (const day of trip.days || []) {
+      for (const item of day.items || []) {
+        if (item.latitude != null && item.longitude != null) continue;
+        if (item.category === 'TRANSPORT') continue;
+        const query = [item.title, destination]
+          .map((part) => String(part || '').trim())
+          .filter(Boolean)
+          .join(', ');
+        if (query.length < 2) continue;
+        try {
+          let hit: {
+            latitude?: unknown;
+            longitude?: unknown;
+            providerPlaceId?: string | null;
+            formattedAddress?: string | null;
+            googleMapsUri?: string | null;
+          } | null = null;
+          if (item.providerPlaceId) {
+            try {
+              const details = await this.placesService.getPlaceDetails(
+                item.providerPlaceId,
+              );
+              if (
+                details?.latitude != null &&
+                details?.longitude != null &&
+                !Number.isNaN(Number(details.latitude)) &&
+                !Number.isNaN(Number(details.longitude))
+              ) {
+                hit = details;
+              }
+            } catch {
+              hit = null;
+            }
+          }
+          if (!hit) {
+            const hits = await this.placesService.searchPlaces(query);
+            hit =
+              (hits || []).find(
+                (place) =>
+                  place?.latitude != null &&
+                  place?.longitude != null &&
+                  !Number.isNaN(Number(place.latitude)) &&
+                  !Number.isNaN(Number(place.longitude)),
+              ) || null;
+          }
+          if (!hit) continue;
+          const latitude = Number(hit.latitude);
+          const longitude = Number(hit.longitude);
+          const providerPlaceId =
+            item.providerPlaceId || hit.providerPlaceId || null;
+          await this.prisma.itineraryItem.update({
+            where: { id: item.id },
+            data: {
+              latitude,
+              longitude,
+              providerPlaceId,
+              placeProvider: providerPlaceId ? 'GOOGLE' : item.placeProvider,
+              location:
+                item.location ||
+                hit.formattedAddress ||
+                item.location ||
+                null,
+              googleMapsLink: item.googleMapsLink || hit.googleMapsUri || null,
+            },
+          });
+          item.latitude = latitude;
+          item.longitude = longitude;
+          item.providerPlaceId = providerPlaceId;
+          if (!item.location && hit.formattedAddress) {
+            item.location = hit.formattedAddress;
+          }
+          if (!item.googleMapsLink && hit.googleMapsUri) {
+            item.googleMapsLink = hit.googleMapsUri;
+          }
+        } catch {
+          // Keep the item without coordinates; the map skips that stop.
+        }
+      }
+    }
+
+    const stay = trip.accommodation;
+    if (
+      stay?.id &&
+      (stay.latitude == null || stay.longitude == null) &&
+      (stay.name || stay.address)
+    ) {
+      const query = [stay.name, stay.address, destination]
+        .map((part) => String(part || '').trim())
+        .filter(Boolean)
+        .join(', ');
+      try {
+        const hits = await this.placesService.searchPlaces(query);
+        const hit = (hits || []).find(
+          (place) => place?.latitude != null && place?.longitude != null,
+        );
+        if (hit) {
+          const latitude = Number(hit.latitude);
+          const longitude = Number(hit.longitude);
+          await this.prisma.tripAccommodation.update({
+            where: { id: stay.id },
+            data: {
+              latitude,
+              longitude,
+              providerPlaceId: stay.providerPlaceId || hit.providerPlaceId || null,
+            },
+          });
+          stay.latitude = latitude;
+          stay.longitude = longitude;
+        }
+      } catch {
+        // Hospedagem sem coordenada continua fora do mapa.
+      }
+    }
   }
 }

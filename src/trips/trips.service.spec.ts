@@ -21,6 +21,7 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
     },
     tripAccommodation: {
       upsert: jest.fn(),
+      update: jest.fn(),
       deleteMany: jest.fn(),
     },
     tripDay: {
@@ -28,7 +29,7 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
       findUnique: jest.fn(),
     },
     itineraryItem: {
-      update: jest.fn(),
+      update: jest.fn().mockResolvedValue({}),
     },
   };
 
@@ -42,6 +43,7 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
         latitude: 41.8902,
         longitude: 12.4922,
       }),
+      searchPlaces: jest.fn().mockResolvedValue([]),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -170,6 +172,64 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
       await expect(
         service.findOne(otherUserId, 'trip_unpaid_1'),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('5. Missing coordinates are filled from Places and persisted', async () => {
+      const trip = {
+        id: 'trip_coords_1',
+        userId: ownerUserId,
+        title: 'Roma',
+        destination: 'Roma',
+        premiumUnlockedAt: null,
+        createdFromGuestJourneys: [],
+        purchases: [],
+        participants: [],
+        accommodation: null,
+        days: [
+          {
+            id: 'd1',
+            dayNumber: 1,
+            items: [
+              {
+                id: 'item_coliseu',
+                title: 'Coliseu',
+                category: 'TOURIST_ATTRACTION',
+                latitude: null,
+                longitude: null,
+                location: null,
+                providerPlaceId: null,
+                placeProvider: null,
+                googleMapsLink: null,
+              },
+            ],
+          },
+        ],
+      };
+      mockPrismaService.trip.findUnique.mockResolvedValue(trip);
+      placesServiceMock.searchPlaces.mockResolvedValue([
+        {
+          latitude: 41.8902,
+          longitude: 12.4922,
+          providerPlaceId: 'place-coliseu',
+          formattedAddress: 'Piazza del Colosseo',
+          googleMapsUri: 'https://maps.google.com/?cid=1',
+        },
+      ]);
+
+      const result = await service.findOne(ownerUserId, 'trip_coords_1');
+
+      expect(placesServiceMock.searchPlaces).toHaveBeenCalled();
+      expect(mockPrismaService.itineraryItem.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'item_coliseu' },
+          data: expect.objectContaining({
+            latitude: 41.8902,
+            longitude: 12.4922,
+          }),
+        }),
+      );
+      expect(result.days[0].items[0].latitude).toBe(41.8902);
+      expect(result.days[0].items[0].longitude).toBe(12.4922);
     });
   });
 
