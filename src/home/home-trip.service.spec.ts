@@ -43,7 +43,7 @@ describe('Home trip CRM + tips', () => {
   });
 
   describe('getTripHome', () => {
-    it('retorna trip null quando não há viagem paga vigente', async () => {
+    it('retorna trip null quando não há viagem vigente', async () => {
       prisma.trip.findFirst.mockResolvedValue(null);
       await expect(service.getTripHome('user-1')).resolves.toEqual({
         trip: null,
@@ -51,8 +51,18 @@ describe('Home trip CRM + tips', () => {
       expect(prisma.trip.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
-            userId: 'user-1',
-            premiumUnlockedAt: { not: null },
+            AND: expect.arrayContaining([
+              expect.objectContaining({
+                OR: expect.arrayContaining([
+                  { userId: 'user-1' },
+                  {
+                    participants: {
+                      some: { acceptedById: 'user-1', accepted: true },
+                    },
+                  },
+                ]),
+              }),
+            ]),
           }),
         }),
       );

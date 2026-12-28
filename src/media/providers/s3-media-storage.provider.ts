@@ -42,6 +42,10 @@ export class S3MediaStorageProvider implements MediaStorageProvider {
             }
           : undefined,
       forcePathStyle: Boolean(endpoint),
+      // S3-compatible providers (R2 / Tigris) reject the default CRC checksum
+      // headers added by AWS SDK v3, which surfaces as a signature mismatch.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
     });
 
     this.baseUrl = (

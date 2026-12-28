@@ -57,6 +57,16 @@ export class TripsController {
     return this.tripsService.findAll(user.userId);
   }
 
+  @Get(':id/weather')
+  @ApiOperation({
+    summary: 'Previsão diária do destino da viagem',
+    description:
+      'Dono ou convidado aceito. Usa coordenadas já gravadas no roteiro e Open-Meteo. Sem coordenada, devolve days vazio.',
+  })
+  getWeather(@CurrentUser() user: any, @Param('id') id: string) {
+    return this.tripsService.getWeather(user.userId, id);
+  }
+
   @Get(':id')
   @ApiOperation({
     summary: 'Obter detalhes de uma viagem (dono ou convidado aceito / viewer)',

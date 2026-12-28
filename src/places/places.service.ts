@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { GooglePlacesProvider } from './providers/google-places.provider';
+import { PlacesLocationBias } from './providers/places-provider.interface';
 import { isTripLocked } from '../trips/trips.util';
 
 export type PlaceIconKind = 'city' | 'region' | 'country' | 'place';
@@ -25,8 +26,11 @@ export class PlacesService {
     private readonly placesProvider: GooglePlacesProvider,
   ) {}
 
-  async searchPlaces(query: string) {
-    return this.placesProvider.searchPlaces(query);
+  async searchPlaces(
+    query: string,
+    opts?: { includedType?: string; locationBias?: PlacesLocationBias },
+  ) {
+    return this.placesProvider.searchPlaces(query, opts);
   }
 
   private async resolveHotelLocationBias(bias?: {

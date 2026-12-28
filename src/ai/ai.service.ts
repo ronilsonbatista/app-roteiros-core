@@ -188,6 +188,7 @@ export class AiService {
               trip.accommodation,
               curatedMap,
               placeCache,
+              trip.destination,
             );
 
             return {
@@ -424,11 +425,17 @@ export class AiService {
       // Normalize itinerary and add Provenance metadata + Places & Transit enrichment
       const normalizedDays = await Promise.all(
         rawDays.map(async (day: any, idx: number) => {
+          const dayDestination =
+            day.destination ||
+            destinations?.[0]?.name ||
+            destinations?.[0]?.city ||
+            '';
           const enrichedDayItems = await this.validateAndEnrichDayItems(
             day.items || [],
             null,
             curatedMap,
             placeCache,
+            dayDestination,
           );
 
           return {
@@ -628,6 +635,7 @@ export class AiService {
     accommodation?: { latitude?: number | null; longitude?: number | null } | null,
     curatedMap?: Map<string, any>,
     placeCache?: Map<string, any>,
+    destination?: string | null,
   ): Promise<any[]> {
     const items = [...(rawItems || [])];
     const enrichedItems: any[] = [];
@@ -695,6 +703,50 @@ export class AiService {
           placeProvider = null;
           latitude = null;
           longitude = null;
+        }
+      }
+
+      const categoryForLookup = Object.values(ItineraryCategory).find(
+        (c) => c === item.category,
+      );
+      if (
+        (latitude == null || longitude == null) &&
+        categoryForLookup !== ItineraryCategory.TRANSPORT
+      ) {
+        const query = [item.title, destination]
+          .map((part) => String(part || '').trim())
+          .filter(Boolean)
+          .join(', ');
+        if (query.length >= 2) {
+          try {
+            const hits = await this.placesService.searchPlaces(query);
+            const hit = (hits || []).find(
+              (place) =>
+                place?.latitude != null &&
+                place?.longitude != null &&
+                !Number.isNaN(Number(place.latitude)) &&
+                !Number.isNaN(Number(place.longitude)),
+            );
+            if (hit) {
+              latitude = Number(hit.latitude);
+              longitude = Number(hit.longitude);
+              providerPlaceId = providerPlaceId || hit.providerPlaceId || null;
+              placeProvider = providerPlaceId ? 'GOOGLE' : placeProvider;
+              if (
+                hit.formattedAddress &&
+                (!location || location === 'Destino')
+              ) {
+                location = hit.formattedAddress;
+              }
+              if (hit.googleMapsUri && !googleMapsLink) {
+                googleMapsLink = hit.googleMapsUri;
+              }
+            }
+          } catch (err: any) {
+            this.logger.warn(
+              `Busca de coordenadas falhou para "${item.title}": ${err?.message || err}`,
+            );
+          }
         }
       }
 

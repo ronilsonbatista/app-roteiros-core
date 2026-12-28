@@ -129,7 +129,7 @@ export class HomeTripCrmDto {
 
   @ApiProperty({
     example: true,
-    description: 'Always true for this endpoint (premiumUnlockedAt set).',
+    description: 'True when premiumUnlockedAt is set. Claimed unpaid trips stay listed.',
   })
   premiumUnlocked!: boolean;
 
