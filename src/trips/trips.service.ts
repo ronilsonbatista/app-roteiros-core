@@ -19,9 +19,12 @@ import {
 import { toPrismaDateTime } from '../common/datetime/prisma-datetime';
 import { weatherIconFromCode } from './trip-weather';
 import {
+  destinationForDay,
   isNearAnchor,
+  PlaceCoord,
   readCoord,
   resolveAnchor,
+  tripDestinationNames,
 } from '../itinerary/place-anchor.util';
 
 @Injectable()
@@ -473,10 +476,35 @@ export class TripsService {
     return null;
   }
 
+  /** One Places lookup per city for the whole repair pass. */
+  private async cityCoord(
+    city: string,
+    cache: Map<string, PlaceCoord | null>,
+  ): Promise<PlaceCoord | null> {
+    const key = city.trim().toLowerCase();
+    if (!key) return null;
+    if (cache.has(key)) return cache.get(key) ?? null;
+    let coord: PlaceCoord | null = null;
+    try {
+      const hits = await this.placesService.searchPlaces(city);
+      const hit = (hits || []).find((place) =>
+        readCoord(place?.latitude, place?.longitude),
+      );
+      coord = hit ? readCoord(hit.latitude, hit.longitude) : null;
+    } catch {
+      coord = null;
+    }
+    cache.set(key, coord);
+    return coord;
+  }
+
   private async fillMissingCoordinates(trip: {
     destination: string;
+    preferences?: unknown;
     days: Array<{
       id?: string;
+      date?: Date | string | null;
+      dayNumber?: number;
       items: Array<{
         id: string;
         title: string;
@@ -503,33 +531,52 @@ export class TripsService {
   }) {
     const destination = String(trip.destination || '').trim();
     const allItems = (trip.days || []).flatMap((day) => day.items || []);
-    let anchor = resolveAnchor(trip.accommodation, allItems);
-    if (!anchor && destination) {
-      try {
-        const hits = await this.placesService.searchPlaces(destination);
-        const hit = (hits || []).find((place) =>
-          readCoord(place?.latitude, place?.longitude),
-        );
-        anchor = hit ? readCoord(hit.latitude, hit.longitude) : null;
-      } catch {
-        anchor = null;
+    const cityCache = new Map<string, PlaceCoord | null>();
+    let tripAnchor = resolveAnchor(trip.accommodation, allItems);
+    if (!tripAnchor && destination) {
+      tripAnchor = await this.cityCoord(destination, cityCache);
+    }
+    // A multi-destination trip has one city per day. A stop in Paris is not
+    // "far" just because the stay or the first city is Rome.
+    const cities = tripDestinationNames(trip.preferences, destination);
+    const multiCity = cities.length > 1;
+    const cityAnchors: PlaceCoord[] = [];
+    if (multiCity) {
+      for (const city of cities) {
+        const coord = await this.cityCoord(city, cityCache);
+        if (coord) cityAnchors.push(coord);
       }
     }
-    const bias = anchor
-      ? {
-          locationBias: {
-            latitude: anchor.latitude,
-            longitude: anchor.longitude,
-            radiusMeters: 50000,
-          },
-        }
-      : undefined;
+    const nearAnyCity = (coord: PlaceCoord | null) =>
+      cityAnchors.some((city) => isNearAnchor(coord, city));
+
     for (const day of trip.days || []) {
+      const dayCity = destinationForDay(trip.preferences, day);
+      let anchor = tripAnchor;
+      if (dayCity && dayCity.toLowerCase() !== destination.toLowerCase()) {
+        anchor =
+          resolveAnchor(null, day.items || []) ??
+          (await this.cityCoord(dayCity, cityCache)) ??
+          tripAnchor;
+      } else if (dayCity) {
+        anchor = tripAnchor ?? (await this.cityCoord(dayCity, cityCache));
+      }
+      const bias = anchor
+        ? {
+            locationBias: {
+              latitude: anchor.latitude,
+              longitude: anchor.longitude,
+              radiusMeters: 50000,
+            },
+          }
+        : undefined;
+      const placeOfDay = dayCity || destination;
       for (const item of day.items || []) {
         const current = readCoord(item.latitude, item.longitude);
         if (current && anchor && isNearAnchor(current, anchor)) continue;
+        if (current && multiCity && !dayCity && nearAnyCity(current)) continue;
         if (item.category === 'TRANSPORT') continue;
-        const query = [item.title, destination]
+        const query = [item.title, placeOfDay]
           .map((part) => String(part || '').trim())
           .filter(Boolean)
           .join(', ');
@@ -563,7 +610,9 @@ export class TripsService {
             hit = await this.searchNearbyPlace(query, anchor, bias);
           }
           if (!hit) {
-            if (current && anchor && !isNearAnchor(current, anchor)) {
+            const farFromDay = current && anchor && !isNearAnchor(current, anchor);
+            const farFromEveryCity = multiCity && current && !nearAnyCity(current);
+            if (farFromDay && (!multiCity || farFromEveryCity || dayCity)) {
               await this.prisma.itineraryItem.update({
                 where: { id: item.id },
                 data: { latitude: null, longitude: null },
@@ -617,10 +666,19 @@ export class TripsService {
         .map((part) => String(part || '').trim())
         .filter(Boolean)
         .join(', ');
+      const bias = tripAnchor
+        ? {
+            locationBias: {
+              latitude: tripAnchor.latitude,
+              longitude: tripAnchor.longitude,
+              radiusMeters: 50000,
+            },
+          }
+        : undefined;
       try {
         const hits = await this.placesService.searchPlaces(query, bias);
         const hit = (hits || []).find((place) =>
-          isNearAnchor(readCoord(place?.latitude, place?.longitude), anchor),
+          isNearAnchor(readCoord(place?.latitude, place?.longitude), tripAnchor),
         );
         if (hit) {
           const latitude = Number(hit.latitude);

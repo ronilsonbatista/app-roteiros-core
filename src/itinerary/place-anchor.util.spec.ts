@@ -1,7 +1,9 @@
 import {
+  destinationForDay,
   isNearAnchor,
   readCoord,
   resolveAnchor,
+  tripDestinationNames,
 } from './place-anchor.util';
 
 describe('place anchor', () => {
@@ -32,5 +34,39 @@ describe('place anchor', () => {
     expect(anchor).not.toBeNull();
     expect(isNearAnchor(anchor, rome)).toBe(true);
     expect(isNearAnchor(newYork, anchor)).toBe(false);
+  });
+});
+
+describe('destination for day', () => {
+  const preferences = {
+    destinations: [
+      { name: 'Roma', arrivalDate: '2026-12-20', departureDate: '2026-12-23' },
+      { name: 'Paris', arrivalDate: '2026-12-23', departureDate: '2026-12-27' },
+    ],
+  };
+
+  it('returns null for a single destination', () => {
+    expect(
+      destinationForDay(
+        { destinations: [{ name: 'Roma', arrivalDate: '2026-12-20', departureDate: '2026-12-23' }] },
+        { date: '2026-12-21' },
+      ),
+    ).toBeNull();
+  });
+
+  it('maps a calendar day to the city whose window contains it', () => {
+    expect(destinationForDay(preferences, { date: new Date('2026-12-21T00:00:00.000Z') })).toBe(
+      'Roma',
+    );
+    expect(destinationForDay(preferences, { date: '2026-12-25' })).toBe('Paris');
+  });
+
+  it('gives the transfer day to the city where the day ends', () => {
+    expect(destinationForDay(preferences, { date: '2026-12-23' })).toBe('Paris');
+  });
+
+  it('lists every city in travel order', () => {
+    expect(tripDestinationNames(preferences, 'Roma')).toEqual(['Roma', 'Paris']);
+    expect(tripDestinationNames(null, 'Lisboa')).toEqual(['Lisboa']);
   });
 });

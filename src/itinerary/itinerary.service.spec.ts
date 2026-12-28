@@ -467,6 +467,91 @@ describe('ItineraryService (Phase 3 Controls & Substitutions)', () => {
       expect(kidsAccessible.items).toEqual([]);
     });
 
+    it('searches alternatives in the city of a later multi-destination day', async () => {
+      const mockItem = {
+        id: 'item-louvre',
+        title: 'Museu do Louvre',
+        category: ItineraryCategory.MUSEUM,
+        tripDayId: 'day-paris',
+        latitude: 48.8606,
+        longitude: 2.3376,
+        tripDay: {
+          id: 'day-paris',
+          dayNumber: 4,
+          date: new Date('2026-12-25T00:00:00.000Z'),
+          trip: {
+            id: 'trip-roma-paris',
+            userId: 'user-1',
+            destination: 'Roma',
+            allowedSwapsCount: 4,
+            usedSwapsCount: 0,
+            createdFromGuestJourneys: [],
+            purchases: [],
+            preferences: {
+              destinations: [
+                {
+                  name: 'Roma',
+                  arrivalDate: '2026-12-20',
+                  departureDate: '2026-12-23',
+                },
+                {
+                  name: 'Paris',
+                  arrivalDate: '2026-12-23',
+                  departureDate: '2026-12-27',
+                },
+              ],
+            },
+            accommodation: {
+              latitude: 41.9028,
+              longitude: 12.4964,
+            },
+          },
+        },
+      };
+      prismaMock.itineraryItem.findUnique.mockResolvedValue(mockItem);
+      prismaMock.itineraryItem.findMany.mockResolvedValue([
+        { title: 'Museu do Louvre', latitude: 48.8606, longitude: 2.3376 },
+      ]);
+      prismaMock.baseTrip.findMany.mockResolvedValue([]);
+      placesServiceMock.searchPlaces.mockResolvedValue([
+        {
+          name: 'Musée d’Orsay',
+          formattedAddress: 'Paris',
+          providerPlaceId: 'place-orsay',
+          latitude: 48.86,
+          longitude: 2.3266,
+        },
+      ]);
+
+      const result = await service.getAlternatives(
+        { userId: 'user-1' },
+        'item-louvre',
+      );
+
+      expect(prismaMock.baseTrip.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: [
+              { destination: { contains: 'Paris', mode: 'insensitive' } },
+              { city: { contains: 'Paris', mode: 'insensitive' } },
+            ],
+          }),
+        }),
+      );
+      expect(placesServiceMock.searchPlaces).toHaveBeenCalledWith(
+        expect.stringContaining('Paris'),
+        expect.objectContaining({
+          locationBias: expect.objectContaining({
+            latitude: 48.8606,
+            longitude: 2.3376,
+          }),
+        }),
+      );
+      expect(result.items.some((item: any) => item.title === 'Musée d’Orsay')).toBe(
+        true,
+      );
+    });
+
     it('should substitute item, decrement remaining quota (increment usedSwapsCount), and recalculate schedule', async () => {
       const mockItem = {
         id: 'item-swap-1',

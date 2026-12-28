@@ -35,6 +35,7 @@ import {
 } from './alternatives-filters.util';
 import { priceLevelToNumeric } from '../places/providers/places-provider.interface';
 import {
+  destinationForDay,
   isNearAnchor,
   PlaceCoord,
   readCoord,
@@ -266,7 +267,14 @@ export class ItineraryService {
     const existingTitles = new Set(
       dayItems.map((i) => i.title.toLowerCase().trim()),
     );
-    const anchor = await this.anchorForTrip(item.tripDay.trip, dayItems);
+    const anchor = await this.anchorForTrip(
+      item.tripDay.trip,
+      dayItems,
+      item.tripDay,
+    );
+    const placeOfDay =
+      destinationForDay(trip.preferences, item.tripDay) ||
+      String(trip.destination || '');
 
     const isFood = [
       ItineraryCategory.RESTAURANT,
@@ -278,8 +286,8 @@ export class ItineraryService {
       where: {
         status: BaseTripStatus.PUBLISHED,
         OR: [
-          { destination: { contains: trip.destination, mode: 'insensitive' } },
-          { city: { contains: trip.destination, mode: 'insensitive' } },
+          { destination: { contains: placeOfDay, mode: 'insensitive' } },
+          { city: { contains: placeOfDay, mode: 'insensitive' } },
         ],
       },
       include: {
@@ -302,7 +310,7 @@ export class ItineraryService {
                 title: rest.name,
                 category: ItineraryCategory.RESTAURANT,
                 description: rest.notes || rest.recommendedDish || null,
-                location: rest.address || trip.destination,
+                location: rest.address || placeOfDay,
                 providerPlaceId: rest.providerPlaceId || null,
                 latitude: readCoord(rest.latitude, rest.longitude)?.latitude ?? null,
                 longitude: readCoord(rest.latitude, rest.longitude)?.longitude ?? null,
@@ -327,7 +335,7 @@ export class ItineraryService {
                 category: attr.category || item.category,
                 description:
                   attr.shortDescription || attr.fullDescription || null,
-                location: attr.address || trip.destination,
+                location: attr.address || placeOfDay,
                 providerPlaceId: attr.providerPlaceId || null,
                 latitude: readCoord(attr.latitude, attr.longitude)?.latitude ?? null,
                 longitude: readCoord(attr.latitude, attr.longitude)?.longitude ?? null,
@@ -354,8 +362,8 @@ export class ItineraryService {
     let placesCandidates: AlternativeCandidate[] = [];
     try {
       const placesQuery = isFood
-        ? `restaurante em ${trip.destination}`
-        : `${item.category} ${trip.destination}`;
+        ? `restaurante em ${placeOfDay}`
+        : `${item.category} ${placeOfDay}`;
       const places = await this.placesService.searchPlaces(
         placesQuery,
         this.biasFor(anchor),
@@ -393,7 +401,7 @@ export class ItineraryService {
 
     const nearbyCandidates = await this.keepNearbyCandidates(
       [...baseCandidates, ...placesCandidates],
-      String(trip.destination || ''),
+      placeOfDay,
       anchor,
     );
     const allItems = nearbyCandidates.filter(
@@ -457,6 +465,7 @@ export class ItineraryService {
 
     const resolved = await this.resolveNearbyPlace({
       trip,
+      day: item.tripDay,
       title: dto.title,
       location,
       latitude,
@@ -567,6 +576,7 @@ export class ItineraryService {
 
     const resolvedMeal = await this.resolveNearbyPlace({
       trip,
+      day: item.tripDay,
       title: dto.title,
       location,
       latitude,
@@ -700,10 +710,30 @@ export class ItineraryService {
     trip: {
       id?: string;
       destination?: string | null;
+      preferences?: unknown;
       accommodation?: { latitude?: unknown; longitude?: unknown } | null;
     },
     knownItems: Array<{ latitude?: unknown; longitude?: unknown }> = [],
+    day?: { date?: unknown; dayNumber?: number | null } | null,
   ): Promise<PlaceCoord | null> {
+    // On a later city of a multi-destination trip the stay and the trip
+    // destination belong to another city; anchor on that day's own city.
+    const dayCity = day ? destinationForDay(trip.preferences, day) : null;
+    const tripCity = String(trip.destination || '').trim();
+    if (dayCity && dayCity.toLowerCase() !== tripCity.toLowerCase()) {
+      const dayCluster = resolveAnchor(null, knownItems);
+      if (dayCluster) return dayCluster;
+      try {
+        const hits = await this.placesService.searchPlaces(dayCity);
+        const hit = (hits || []).find((place) =>
+          readCoord(place?.latitude, place?.longitude),
+        );
+        const coord = hit ? readCoord(hit.latitude, hit.longitude) : null;
+        if (coord) return coord;
+      } catch {
+        // Sem a cidade do dia, cai na âncora da viagem.
+      }
+    }
     let items = knownItems;
     if (trip.id && items.every((entry) => !readCoord(entry.latitude, entry.longitude))) {
       items = await this.prisma.itineraryItem.findMany({
@@ -768,8 +798,10 @@ export class ItineraryService {
     trip: {
       id?: string;
       destination?: string | null;
+      preferences?: unknown;
       accommodation?: { latitude?: unknown; longitude?: unknown } | null;
     };
+    day?: { date?: unknown; dayNumber?: number | null } | null;
     title: string;
     location?: string | null;
     latitude?: number | null;
@@ -781,7 +813,7 @@ export class ItineraryService {
     location: string | null;
     providerPlaceId: string | null;
   }> {
-    const anchor = await this.anchorForTrip(input.trip);
+    const anchor = await this.anchorForTrip(input.trip, [], input.day);
     const current = readCoord(input.latitude, input.longitude);
     if (current && isNearAnchor(current, anchor)) {
       return {
@@ -792,7 +824,9 @@ export class ItineraryService {
       };
     }
 
-    const destination = String(input.trip.destination || '').trim();
+    const destination =
+      (input.day ? destinationForDay(input.trip.preferences, input.day) : null) ||
+      String(input.trip.destination || '').trim();
     const query = [input.title, input.location, destination]
       .map((part) => String(part || '').trim())
       .filter(Boolean)

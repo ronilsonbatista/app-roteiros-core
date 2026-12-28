@@ -410,6 +410,110 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
       expect(result.days[0].items[0].latitude).toBe(41.895);
       expect(result.days[0].items[0].longitude).toBe(12.47);
     });
+
+    it('8. A Paris stop stays in Paris when the stay is in Rome', async () => {
+      const louvre = {
+        id: 'item_louvre',
+        title: 'Museu do Louvre',
+        category: 'MUSEUM',
+        latitude: 48.8606,
+        longitude: 2.3376,
+        location: 'Paris',
+        providerPlaceId: null,
+        placeProvider: null,
+        googleMapsLink: null,
+      };
+      const trip = {
+        id: 'trip_roma_paris',
+        userId: ownerUserId,
+        title: 'Roma e Paris',
+        destination: 'Roma',
+        preferences: {
+          destinations: [
+            {
+              name: 'Roma',
+              arrivalDate: '2026-12-20',
+              departureDate: '2026-12-23',
+            },
+            {
+              name: 'Paris',
+              arrivalDate: '2026-12-23',
+              departureDate: '2026-12-27',
+            },
+          ],
+        },
+        premiumUnlockedAt: null,
+        createdFromGuestJourneys: [],
+        purchases: [],
+        participants: [],
+        accommodation: {
+          id: 'stay-rome',
+          name: 'Hotel Artemide',
+          address: 'Via Nazionale',
+          latitude: 41.9028,
+          longitude: 12.4964,
+          providerPlaceId: null,
+        },
+        days: [
+          {
+            id: 'd1',
+            dayNumber: 1,
+            date: new Date('2026-12-21T00:00:00.000Z'),
+            items: [
+              {
+                id: 'item_coliseu',
+                title: 'Coliseu',
+                category: 'TOURIST_ATTRACTION',
+                latitude: 41.8902,
+                longitude: 12.4922,
+                location: 'Roma',
+                providerPlaceId: null,
+                placeProvider: null,
+                googleMapsLink: null,
+              },
+            ],
+          },
+          {
+            id: 'd4',
+            dayNumber: 4,
+            date: new Date('2026-12-25T00:00:00.000Z'),
+            items: [louvre],
+          },
+        ],
+      };
+      mockPrismaService.trip.findUnique.mockResolvedValue(trip);
+      placesServiceMock.searchPlaces.mockImplementation(async (query: string) => {
+        const text = String(query || '').toLowerCase();
+        if (text.includes('paris') || text.includes('louvre')) {
+          return [
+            {
+              latitude: 48.8566,
+              longitude: 2.3522,
+              providerPlaceId: 'place-paris',
+              formattedAddress: 'Paris',
+            },
+          ];
+        }
+        return [
+          {
+            latitude: 41.8902,
+            longitude: 12.4922,
+            providerPlaceId: 'place-rome',
+            formattedAddress: 'Roma',
+          },
+        ];
+      });
+
+      const result = await service.findOne(ownerUserId, 'trip_roma_paris');
+
+      expect(result.days[1].items[0].latitude).toBe(48.8606);
+      expect(result.days[1].items[0].longitude).toBe(2.3376);
+      expect(mockPrismaService.itineraryItem.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'item_louvre' },
+        }),
+      );
+    });
   });
 
   describe('Trip Accommodation Management (Phase 3)', () => {
