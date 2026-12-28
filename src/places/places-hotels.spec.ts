@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '../prisma/prisma.service';
-import { GooglePlacesProvider } from './providers/google-places.provider';
+import { FoursquarePlacesProvider } from './providers/foursquare-places.provider';
 import { PlacesService } from './places.service';
 import { PlacesController } from './places.controller';
 
@@ -22,7 +22,7 @@ describe('Places hotels search/autocomplete', () => {
       providers: [
         PlacesService,
         { provide: PrismaService, useValue: prisma },
-        { provide: GooglePlacesProvider, useValue: provider },
+        { provide: FoursquarePlacesProvider, useValue: provider },
       ],
     }).compile();
     service = module.get(PlacesService);
@@ -34,7 +34,7 @@ describe('Places hotels search/autocomplete', () => {
     expect(provider.autocompleteHotels).not.toHaveBeenCalled();
   });
 
-  it('autocompleteHotels sem lat/lng/providerPlaceId não chama Google (evita San José)', async () => {
+  it('autocompleteHotels sem lat/lng/providerPlaceId não chama o provedor', async () => {
     const res = await service.autocompleteHotels('Hotel');
     expect(res).toEqual({ items: [] });
     expect(provider.autocompleteHotels).not.toHaveBeenCalled();
@@ -43,7 +43,7 @@ describe('Places hotels search/autocomplete', () => {
 
   it('autocompleteHotels resolve bias via providerPlaceId', async () => {
     provider.getPlaceDetails.mockResolvedValue({
-      providerPlaceId: 'ChIJ-paris',
+      providerPlaceId: 'dest-paris',
       name: 'Paris',
       latitude: 48.8566,
       longitude: 2.3522,
@@ -58,10 +58,10 @@ describe('Places hotels search/autocomplete', () => {
     ]);
 
     const res = await service.autocompleteHotels('Hotel', {
-      providerPlaceId: 'ChIJ-paris',
+      providerPlaceId: 'dest-paris',
     });
 
-    expect(provider.getPlaceDetails).toHaveBeenCalledWith('ChIJ-paris');
+    expect(provider.getPlaceDetails).toHaveBeenCalledWith('dest-paris');
     expect(provider.autocompleteHotels).toHaveBeenCalledWith('Hotel', {
       latitude: 48.8566,
       longitude: 2.3522,

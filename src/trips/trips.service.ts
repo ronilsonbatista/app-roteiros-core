@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlacesService } from '../places/places.service';
+import { placeProviderForId } from '../places/place-provider.util';
 import { CreateTripDto } from './dto/create-trip.dto';
 import { UpdateTripDto } from './dto/update-trip.dto';
 import { UpsertAccommodationDto } from './dto/upsert-accommodation.dto';
@@ -632,7 +633,8 @@ export class TripsService {
               latitude,
               longitude,
               providerPlaceId,
-              placeProvider: providerPlaceId ? 'GOOGLE' : item.placeProvider,
+              placeProvider:
+                placeProviderForId(providerPlaceId) || item.placeProvider,
               location:
                 item.location ||
                 hit.formattedAddress ||

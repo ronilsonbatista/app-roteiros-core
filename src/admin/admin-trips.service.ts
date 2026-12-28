@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlacesService } from '../places/places.service';
+import { placeProviderForId } from '../places/place-provider.util';
 import { CreateTripDto } from '../trips/dto/create-trip.dto';
 import { UpdateTripDto } from '../trips/dto/update-trip.dto';
 import { CreateTripDayDto } from '../trip-days/dto/create-trip-day.dto';
@@ -286,7 +287,7 @@ export class AdminTripsService {
           await this.placesService.getPlaceDetails(providerPlaceId);
         if (details) {
           providerPlaceId = details.providerPlaceId || providerPlaceId;
-          placeProvider = placeProvider || 'GOOGLE';
+          placeProvider = placeProviderForId(providerPlaceId);
           if (details.latitude != null && details.longitude != null) {
             latitude = details.latitude;
             longitude = details.longitude;

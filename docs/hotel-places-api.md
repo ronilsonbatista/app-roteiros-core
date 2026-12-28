@@ -3,7 +3,7 @@
 Rotas sem prefixo `/v1`. Respostas envelopadas:
 `{ "success": true, "data": ..., "timestamp": "..." }`.
 
-Provedor: Google Places API (New). Sem Place Photos (custo alto). Autocomplete
+Provedor: Foursquare Places API. Sem fotos no autocomplete. Autocomplete
 no typeahead; Details só após seleção.
 
 ## Fluxo mobile (Adicionar hospedagem)
@@ -49,4 +49,4 @@ Rate limit: 30/min. Items incluem `formattedAddress` e coords.
 | Seleção | Place Details (campos essenciais) |
 | Evitar | Place Photos; Text Search a cada keystroke |
 
-Sem `GOOGLE_MAPS_API_KEY` → listas vazias. Falha do provedor → `502` sem expor chave.
+Sem `FOURSQUARE_API_KEY` a busca falha de forma explícita e não usa outro provedor. Falha do provedor → `502` sem expor chave.

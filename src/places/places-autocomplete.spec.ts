@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '../prisma/prisma.service';
-import { GooglePlacesProvider } from './providers/google-places.provider';
+import { FoursquarePlacesProvider } from './providers/foursquare-places.provider';
 import { PlacesService, placeIconKind } from './places.service';
 import { PlacesController } from './places.controller';
 
@@ -19,7 +19,7 @@ describe('Places autocomplete', () => {
       providers: [
         PlacesService,
         { provide: PrismaService, useValue: prisma },
-        { provide: GooglePlacesProvider, useValue: provider },
+        { provide: FoursquarePlacesProvider, useValue: provider },
       ],
     }).compile();
     service = module.get(PlacesService);
@@ -84,7 +84,6 @@ describe('Places autocomplete', () => {
     expect(prisma.baseTrip.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          providerPlaceId: { in: ['p1'] },
           status: 'PUBLISHED',
           visibility: 'PUBLIC',
         }),

@@ -22,6 +22,7 @@ import {
 import { ClaimGuestJourneyResponseDto } from './dto/claim-guest-journey-response.dto';
 import { GuestJourneyStatus, ProductType, ItineraryCategory, TripStatus, TransitMode, TicketStatus } from '@prisma/client';
 import { AiService } from '../ai/ai.service';
+import { placeProviderForId } from '../places/place-provider.util';
 import { resolveTripPricing } from '../billing/trip-pricing';
 import {
   alignGeneratedDaysToCalendar,
@@ -879,7 +880,7 @@ export class PlanningService {
                   providerPlaceId: item.providerPlaceId || null,
                   placeProvider:
                     item.sourceType === 'PLACES' || item.providerPlaceId
-                      ? 'GOOGLE'
+                      ? placeProviderForId(item.providerPlaceId) || 'FOURSQUARE'
                       : null,
                   transitDistanceMeters:
                     item.transitDistanceMeters != null && !isNaN(Number(item.transitDistanceMeters))

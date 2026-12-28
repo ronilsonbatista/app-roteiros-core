@@ -74,7 +74,7 @@ export class HealthController {
     }
 
     const openaiKey = process.env.OPENAI_API_KEY;
-    const googleKey = process.env.GOOGLE_MAPS_API_KEY;
+    const foursquareKey = process.env.FOURSQUARE_API_KEY;
 
     return {
       api: 'OK',
@@ -82,7 +82,7 @@ export class HealthController {
       openaiConfigured:
         openaiKey && openaiKey.length > 5 ? 'OK' : 'Not Configured',
       googleMapsConfigured:
-        googleKey && googleKey.length > 5 ? 'OK' : 'Not Configured',
+        foursquareKey && foursquareKey.length > 5 ? 'OK' : 'Not Configured',
       uploadFolderStatus: fs.existsSync(path.join(process.cwd(), 'uploads'))
         ? 'OK'
         : 'Not Created',
