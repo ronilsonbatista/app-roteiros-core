@@ -124,12 +124,12 @@ export class TripsService {
           items: [], // Strip items for locked days
         };
       });
-      return withGuestFlag({
-        ...tripData,
-        days: gatedDays,
-      });
+      const gated = { ...tripData, days: gatedDays };
+      await this.placesService.attachTripItemPhotos?.(gated);
+      return withGuestFlag(gated);
     }
 
+    await this.placesService.attachTripItemPhotos?.(tripData);
     return withGuestFlag(tripData);
   }
 

@@ -2607,7 +2607,7 @@
     },
     "/places/{providerPlaceId}": {
       "get": {
-        "description": "Retorna PlaceDetails enriquecido (name, formattedAddress, latitude, longitude, rating, userRatingsTotal, openingHoursText, weekdayDescriptions, priceLevelDisplay, editorialSummary, photos e reviews).",
+        "description": "Retorna PlaceDetails com campos Pro do Foursquare (name, formattedAddress, latitude, longitude, websiteUri, internationalPhoneNumber). photos vem de Wikidata/Commons quando há foto própria com licença livre; senão photos=[]. A resposta segue o envelope { success, data, timestamp }.",
         "operationId": "PlacesController_getPlaceDetails",
         "parameters": [
           {
@@ -3046,6 +3046,663 @@
         "tags": [
           "Places - App",
           "Admin - Places"
+        ]
+      }
+    },
+    "/media/upload/avatar": {
+      "post": {
+        "operationId": "MediaController_uploadAvatar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fazer upload do avatar do usuário",
+        "tags": [
+          "Media - App",
+          "Media - App"
+        ]
+      }
+    },
+    "/media/upload/admin/base-trip/{id}/cover": {
+      "post": {
+        "operationId": "MediaController_uploadBaseTripCover",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fazer upload da capa de uma BaseTrip (Admin)",
+        "tags": [
+          "Media - App",
+          "Admin - Media"
+        ]
+      }
+    },
+    "/media/upload/admin/base-attraction/{id}/image": {
+      "post": {
+        "operationId": "MediaController_uploadBaseAttractionImage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fazer upload da imagem de uma BaseAttraction (Admin)",
+        "tags": [
+          "Media - App",
+          "Admin - Media"
+        ]
+      }
+    },
+    "/media/upload/admin/base-restaurant/{id}/image": {
+      "post": {
+        "operationId": "MediaController_uploadBaseRestaurantImage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fazer upload da imagem de um BaseRestaurant (Admin)",
+        "tags": [
+          "Media - App",
+          "Admin - Media"
+        ]
+      }
+    },
+    "/media/upload/trips/{id}/cover": {
+      "post": {
+        "operationId": "MediaController_uploadTripCover",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fazer upload da capa de uma Trip própria",
+        "tags": [
+          "Media - App",
+          "Media - App"
+        ]
+      }
+    },
+    "/media/file/{folder}/{filename}": {
+      "get": {
+        "operationId": "MediaPublicController_getMediaByFolder",
+        "parameters": [
+          {
+            "name": "folder",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filename",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Obter arquivo de mídia por pasta (Público)",
+        "tags": [
+          "Media - Public"
+        ]
+      }
+    },
+    "/media/file/{filename}": {
+      "get": {
+        "operationId": "MediaPublicController_getMediaRoot",
+        "parameters": [
+          {
+            "name": "filename",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Obter arquivo de mídia na raiz (Público)",
+        "tags": [
+          "Media - Public"
+        ]
+      }
+    },
+    "/uploads/{folder}/{filename}": {
+      "get": {
+        "operationId": "MediaPublicController_getUploadsByFolder",
+        "parameters": [
+          {
+            "name": "folder",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filename",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Compatibilidade de uploads por pasta (Público)",
+        "tags": [
+          "Media - Public"
+        ]
+      }
+    },
+    "/uploads/{filename}": {
+      "get": {
+        "operationId": "MediaPublicController_getUploadsRoot",
+        "parameters": [
+          {
+            "name": "filename",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Compatibilidade de uploads na raiz (Público)",
+        "tags": [
+          "Media - Public"
         ]
       }
     },
@@ -12867,663 +13524,6 @@
         ]
       }
     },
-    "/media/upload/avatar": {
-      "post": {
-        "operationId": "MediaController_uploadAvatar",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "data": {
-                      "nullable": true
-                    },
-                    "timestamp": {
-                      "type": "string",
-                      "format": "date-time",
-                      "example": "2026-12-02T12:00:00.000Z"
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "data",
-                    "timestamp"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Erro padrão da API (GlobalExceptionFilter)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Fazer upload do avatar do usuário",
-        "tags": [
-          "Media - App",
-          "Media - App"
-        ]
-      }
-    },
-    "/media/upload/admin/base-trip/{id}/cover": {
-      "post": {
-        "operationId": "MediaController_uploadBaseTripCover",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "data": {
-                      "nullable": true
-                    },
-                    "timestamp": {
-                      "type": "string",
-                      "format": "date-time",
-                      "example": "2026-12-02T12:00:00.000Z"
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "data",
-                    "timestamp"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Erro padrão da API (GlobalExceptionFilter)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Fazer upload da capa de uma BaseTrip (Admin)",
-        "tags": [
-          "Media - App",
-          "Admin - Media"
-        ]
-      }
-    },
-    "/media/upload/admin/base-attraction/{id}/image": {
-      "post": {
-        "operationId": "MediaController_uploadBaseAttractionImage",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "data": {
-                      "nullable": true
-                    },
-                    "timestamp": {
-                      "type": "string",
-                      "format": "date-time",
-                      "example": "2026-12-02T12:00:00.000Z"
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "data",
-                    "timestamp"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Erro padrão da API (GlobalExceptionFilter)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Fazer upload da imagem de uma BaseAttraction (Admin)",
-        "tags": [
-          "Media - App",
-          "Admin - Media"
-        ]
-      }
-    },
-    "/media/upload/admin/base-restaurant/{id}/image": {
-      "post": {
-        "operationId": "MediaController_uploadBaseRestaurantImage",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "data": {
-                      "nullable": true
-                    },
-                    "timestamp": {
-                      "type": "string",
-                      "format": "date-time",
-                      "example": "2026-12-02T12:00:00.000Z"
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "data",
-                    "timestamp"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Erro padrão da API (GlobalExceptionFilter)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Fazer upload da imagem de um BaseRestaurant (Admin)",
-        "tags": [
-          "Media - App",
-          "Admin - Media"
-        ]
-      }
-    },
-    "/media/upload/trips/{id}/cover": {
-      "post": {
-        "operationId": "MediaController_uploadTripCover",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "data": {
-                      "nullable": true
-                    },
-                    "timestamp": {
-                      "type": "string",
-                      "format": "date-time",
-                      "example": "2026-12-02T12:00:00.000Z"
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "data",
-                    "timestamp"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Erro padrão da API (GlobalExceptionFilter)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Fazer upload da capa de uma Trip própria",
-        "tags": [
-          "Media - App",
-          "Media - App"
-        ]
-      }
-    },
-    "/media/file/{folder}/{filename}": {
-      "get": {
-        "operationId": "MediaPublicController_getMediaByFolder",
-        "parameters": [
-          {
-            "name": "folder",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "filename",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "data": {
-                      "nullable": true
-                    },
-                    "timestamp": {
-                      "type": "string",
-                      "format": "date-time",
-                      "example": "2026-12-02T12:00:00.000Z"
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "data",
-                    "timestamp"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Erro padrão da API (GlobalExceptionFilter)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Obter arquivo de mídia por pasta (Público)",
-        "tags": [
-          "Media - Public"
-        ]
-      }
-    },
-    "/media/file/{filename}": {
-      "get": {
-        "operationId": "MediaPublicController_getMediaRoot",
-        "parameters": [
-          {
-            "name": "filename",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "data": {
-                      "nullable": true
-                    },
-                    "timestamp": {
-                      "type": "string",
-                      "format": "date-time",
-                      "example": "2026-12-02T12:00:00.000Z"
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "data",
-                    "timestamp"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Erro padrão da API (GlobalExceptionFilter)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Obter arquivo de mídia na raiz (Público)",
-        "tags": [
-          "Media - Public"
-        ]
-      }
-    },
-    "/uploads/{folder}/{filename}": {
-      "get": {
-        "operationId": "MediaPublicController_getUploadsByFolder",
-        "parameters": [
-          {
-            "name": "folder",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "filename",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "data": {
-                      "nullable": true
-                    },
-                    "timestamp": {
-                      "type": "string",
-                      "format": "date-time",
-                      "example": "2026-12-02T12:00:00.000Z"
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "data",
-                    "timestamp"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Erro padrão da API (GlobalExceptionFilter)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Compatibilidade de uploads por pasta (Público)",
-        "tags": [
-          "Media - Public"
-        ]
-      }
-    },
-    "/uploads/{filename}": {
-      "get": {
-        "operationId": "MediaPublicController_getUploadsRoot",
-        "parameters": [
-          {
-            "name": "filename",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "data": {
-                      "nullable": true
-                    },
-                    "timestamp": {
-                      "type": "string",
-                      "format": "date-time",
-                      "example": "2026-12-02T12:00:00.000Z"
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "data",
-                    "timestamp"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Erro padrão da API (GlobalExceptionFilter)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Compatibilidade de uploads na raiz (Público)",
-        "tags": [
-          "Media - Public"
-        ]
-      }
-    },
     "/products": {
       "get": {
         "operationId": "BillingController_getProducts",
@@ -19457,11 +19457,12 @@
           },
           "uri": {
             "type": "string",
-            "example": "https://maps.google.com/maps/contrib/123"
+            "example": "https://commons.wikimedia.org/wiki/File:Colosseo_2020.jpg"
           },
           "photoUri": {
             "type": "string",
-            "example": "https://lh3.googleusercontent.com/..."
+            "example": "https://creativecommons.org/licenses/by-sa/4.0",
+            "description": "URL da licença da foto"
           }
         }
       },
@@ -19470,20 +19471,24 @@
         "properties": {
           "name": {
             "type": "string",
-            "example": "places/ChIJ.../photos/AXCi2Q..."
+            "example": "Colosseo 2020.jpg"
           },
           "widthPx": {
             "type": "number",
-            "example": 1600
+            "example": 1200
           },
           "heightPx": {
             "type": "number",
-            "example": 1067
+            "example": 800
           },
           "photoUri": {
             "type": "string",
-            "example": "https://lh3.googleusercontent.com/places/...",
-            "description": "URI pública resolvida do Google (sem API key)"
+            "example": "https://core.example/uploads/place-photos/colosseo.jpg",
+            "description": "Miniatura servida pelo Core. O app não baixa a Wikimedia direto."
+          },
+          "licenseName": {
+            "type": "string",
+            "example": "CC BY-SA 4.0"
           },
           "authorAttributions": {
             "type": "array",

@@ -18,11 +18,15 @@ export interface PlacePhoto {
   name: string;
   widthPx?: number;
   heightPx?: number;
-  /** Resolved Google-hosted URI safe for clients (no API key). */
+  /** URL pública da miniatura servida pelo Core. */
   photoUri?: string;
+  /** Nome curto da licença, por exemplo CC BY-SA 4.0. */
+  licenseName?: string;
   authorAttributions?: Array<{
     displayName?: string;
+    /** Página do arquivo no Commons. */
     uri?: string;
+    /** URL da licença. */
     photoUri?: string;
   }>;
 }

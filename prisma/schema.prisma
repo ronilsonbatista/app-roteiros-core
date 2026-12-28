@@ -1072,3 +1072,30 @@ model DestinationTip {
   @@map("destination_tips")
 }
 
+/// Cache de foto livre (Wikidata + Commons) por local.
+/// HIT guarda a miniatura no storage de mídia. MISS significa que não há foto própria com licença aceita.
+/// Falha transitória da Wikimedia (429/5xx) não é gravada.
+model PlacePhotoCache {
+  id              String   @id @default(uuid())
+  cacheKey        String   @unique
+  providerPlaceId String?
+  status          String
+  photoUri        String?
+  storageKey      String?
+  fileName        String?
+  widthPx         Int?
+  heightPx        Int?
+  authorName      String?
+  licenseName     String?
+  licenseUrl      String?
+  sourcePageUrl   String?
+  wikidataId      String?
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([providerPlaceId])
+  @@index([expiresAt])
+  @@map("place_photo_cache")
+}
+
