@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlacesService } from '../places/places.service';
+import { placeProviderForId } from '../places/place-provider.util';
 import { UpdateItineraryItemDto } from './dto/update-itinerary-item.dto';
 import { ReorderItineraryItemDto } from './dto/reorder-itinerary-item.dto';
 import { SubstituteItemDto } from './dto/substitute-item.dto';
@@ -502,7 +503,7 @@ export class ItineraryService {
           category: dto.category ?? item.category,
           location,
           providerPlaceId: validatedPlaceId,
-          placeProvider: validatedPlaceId ? 'GOOGLE' : null,
+          placeProvider: placeProviderForId(validatedPlaceId),
           latitude,
           longitude,
           cost: dto.cost ?? item.cost,
@@ -604,7 +605,7 @@ export class ItineraryService {
         description: dto.description ?? item.description,
         location,
         providerPlaceId: validatedPlaceId,
-        placeProvider: validatedPlaceId ? 'GOOGLE' : null,
+        placeProvider: placeProviderForId(validatedPlaceId),
         latitude,
         longitude,
         cost: dto.cost ?? item.cost,

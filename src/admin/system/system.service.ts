@@ -29,9 +29,9 @@ export class SystemService {
           status: process.env.OPENAI_API_KEY ? 'CONFIGURED' : 'NOT_CONFIGURED',
         },
         googlePlaces: {
-          name: 'Google Places (New)',
-          configured: Boolean(process.env.GOOGLE_MAPS_API_KEY),
-          status: process.env.GOOGLE_MAPS_API_KEY ? 'CONFIGURED' : 'NOT_CONFIGURED',
+          name: 'Foursquare Places',
+          configured: Boolean(process.env.FOURSQUARE_API_KEY),
+          status: process.env.FOURSQUARE_API_KEY ? 'CONFIGURED' : 'NOT_CONFIGURED',
         },
         email: {
           name: 'Resend Email',

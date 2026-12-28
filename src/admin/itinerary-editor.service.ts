@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AiService } from '../ai/ai.service';
 import { OpenAIProvider } from '../ai/providers/openai.provider';
 import { CurationRetrievalService } from '../ai/curation/curation-retrieval.service';
+import { placeProviderForId } from '../places/place-provider.util';
 
 @Injectable()
 export class ItineraryEditorService {
@@ -138,9 +139,9 @@ export class ItineraryEditorService {
                         : String(item.description || ''),
                       order: order + 1,
                       providerPlaceId: (item as any).providerPlaceId || null,
-                      placeProvider: (item as any).providerPlaceId
-                        ? 'GOOGLE'
-                        : null,
+                      placeProvider: placeProviderForId(
+                        (item as any).providerPlaceId,
+                      ),
                     }),
                   ),
                 },
@@ -184,9 +185,9 @@ export class ItineraryEditorService {
                         : null,
                       order: order + 1,
                       providerPlaceId: (item as any).providerPlaceId || null,
-                      placeProvider: (item as any).providerPlaceId
-                        ? 'GOOGLE'
-                        : null,
+                      placeProvider: placeProviderForId(
+                        (item as any).providerPlaceId,
+                      ),
                     }),
                   ),
                 },
@@ -267,7 +268,7 @@ export class ItineraryEditorService {
                   notes: item.notes || item.description,
                   order: order + 1,
                   providerPlaceId: item.providerPlaceId || null,
-                  placeProvider: item.providerPlaceId ? 'GOOGLE' : null,
+                  placeProvider: placeProviderForId(item.providerPlaceId),
                 })),
               },
               attractions: {

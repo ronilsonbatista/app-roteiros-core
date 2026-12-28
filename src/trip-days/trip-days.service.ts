@@ -14,6 +14,7 @@ import {
   recalculateDayTimeLabels,
 } from '../trips/itinerary-schedule.util';
 import { priceLevelToDisplay } from '../places/providers/places-provider.interface';
+import { placeProviderForId } from '../places/place-provider.util';
 import { toPrismaDateTime } from '../common/datetime/prisma-datetime';
 
 @Injectable()
@@ -97,7 +98,7 @@ export class TripDaysService {
           await this.placesService.getPlaceDetails(providerPlaceId);
         if (details) {
           providerPlaceId = details.providerPlaceId || providerPlaceId;
-          placeProvider = placeProvider || 'GOOGLE';
+          placeProvider = placeProviderForId(providerPlaceId);
           if (details.latitude != null && details.longitude != null) {
             latitude = details.latitude;
             longitude = details.longitude;

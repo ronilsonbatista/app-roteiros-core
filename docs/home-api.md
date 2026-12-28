@@ -80,11 +80,11 @@ Testar URL válida em staging: defina `photoUrl` do usuário no banco
 
 ## 3. `providerPlaceId` nos destinos
 
-- É o `place.id` do Google Places (Places API v1), o mesmo retornado por `GET /places/search`
+- É o id do provedor de lugares, o mesmo retornado por `GET /places/search`
   e aceito por `GET /places/:providerPlaceId`. Armazenado em `base_trips.providerPlaceId`
   (migration `20261118170000_add_base_trip_provider_place_id`).
-- O seed resolve o ID por Text Search (`"<nome>, <país>"`, `pt-BR`, só `places.id`) e usa
-  `GOOGLE_MAPS_API_KEY` do ambiente (nunca logada). IDs já gravados são preservados.
+- O seed resolve o ID por autocomplete de geo do Foursquare (`"<nome>, <país>"`) e usa
+  `FOURSQUARE_API_KEY` do ambiente (nunca logada). IDs já gravados são preservados.
   Sem a chave, o destino é gravado sem ID e **não aparece** na Home até o seed rodar de novo com a chave.
 - O seed imprime `nome -> id (displayName)` para revisão; ajuste manualmente no banco se o Google
   devolver um resultado inadequado (ex.: região em vez de cidade).
@@ -102,7 +102,7 @@ curl -s "$BASE/places/<providerPlaceId>"   # confere que o ID resolve
   (`administrative_area_level_1/2`) e países; idioma `pt-BR`. Sem `/v1`; envelope padrão.
 - `q`: obrigatório, máx. 100; com menos de 2 caracteres úteis retorna `items: []` sem consultar o provedor.
 - Rate limit: 60 req/min por IP (`@Throttle`). Debounce de ~300ms no app é suficiente.
-- Sem `GOOGLE_MAPS_API_KEY`, retorna `items: []`. Falha do provedor → `502` sem expor chave.
+- Sem `FOURSQUARE_API_KEY`, a busca falha de forma explícita. Falha do provedor → `502` sem expor chave.
 - Cada item: `providerPlaceId` (mesmo ID de `/places/search` e de `/home/destinations`), `name`,
   `subtitle` (linha secundária) e `iconUrl` (**sempre preenchido**):
   1. destino curado da Home com o mesmo `providerPlaceId` → imagem do destino (`cardImage`, senão `coverImage`);

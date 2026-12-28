@@ -46,7 +46,7 @@ export class PlacesController {
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiTags('Places - App')
   @Get('places/search')
-  @ApiOperation({ summary: 'Buscar lugares (Google Places Text Search)' })
+  @ApiOperation({ summary: 'Buscar lugares (Foursquare Places)' })
   @ApiQuery({ name: 'query', required: true, type: String })
   @ApiResponse({
     status: 200,
@@ -88,7 +88,7 @@ export class PlacesController {
   @ApiOperation({
     summary: 'Autocomplete de hospedagens (Adicionar hotel)',
     description:
-      'Público (auth opcional). Google Places Autocomplete restrito a lodging. Sem fotos. Requer bias: lat+lng e/ou providerPlaceId do destino (resolvido no Core). Sem bias retorna items=[] — não chama o provedor (evita default San José CA / US para q genérico). Envelope { success, data, timestamp }. Rate limit: 60 req/min por IP. Após selecionar, use GET /places/:providerPlaceId e POST /trips/:id/accommodation.',
+      'Público (auth opcional). Autocomplete de hospedagens. Sem fotos. Requer bias: lat+lng e/ou providerPlaceId do destino (resolvido no Core). Sem bias retorna items=[]. Envelope { success, data, timestamp }. Rate limit: 60 req/min por IP. Após selecionar, use GET /places/:providerPlaceId e POST /trips/:id/accommodation.',
   })
   @ApiResponse({ status: 200, type: PlacesHotelsAutocompleteResponseDto })
   autocompleteHotels(@Query() query: PlacesHotelsAutocompleteQueryDto) {
@@ -108,7 +108,7 @@ export class PlacesController {
   @ApiOperation({
     summary: 'Busca Text Search de hospedagens',
     description:
-      'Público (auth opcional). Google Places Text Search com includedType=lodging. Mesmo contrato de bias que autocomplete (lat+lng e/ou providerPlaceId); sem bias retorna items=[]. Preferir GET /places/hotels/autocomplete no typeahead (SKU mais barato). Rate limit: 30 req/min por IP.',
+      'Público (auth opcional). Busca de hospedagens. Mesmo contrato de bias que autocomplete (lat+lng e/ou providerPlaceId); sem bias retorna items=[]. Preferir GET /places/hotels/autocomplete no typeahead. Rate limit: 30 req/min por IP.',
   })
   @ApiResponse({ status: 200, type: PlacesHotelsSearchResponseDto })
   searchHotels(@Query() query: PlacesHotelsAutocompleteQueryDto) {

@@ -120,37 +120,51 @@ function siteDestinationCardUrl(slug: string): string {
   return `${HOME_IMAGE_BASE}/images/destinations/${slug}/curated-guide-card.jpg`;
 }
 
-// Resolve o providerPlaceId via Google Places Text Search (mesmo provedor de
-// GET /places/search). Retorna null sem GOOGLE_MAPS_API_KEY ou sem resultado.
+// Resolve o providerPlaceId via Foursquare Places autocomplete de geos.
+// Retorna null sem FOURSQUARE_API_KEY ou sem resultado. Não registra a chave.
 async function resolveProviderPlaceId(d: {
   name: string;
   country: string;
 }): Promise<string | null> {
-  const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+  const apiKey = (process.env.FOURSQUARE_API_KEY || '').trim();
   if (!apiKey) return null;
-  const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
-    method: 'POST',
+  const query = `${d.name}, ${d.country}`;
+  const url = new URL('https://places-api.foursquare.com/autocomplete');
+  url.searchParams.set('query', query);
+  url.searchParams.set('types', 'geo');
+  url.searchParams.set('limit', '1');
+  const res = await fetch(url, {
     headers: {
-      'Content-Type': 'application/json',
-      'X-Goog-Api-Key': apiKey,
-      'X-Goog-FieldMask': 'places.id,places.displayName',
+      Accept: 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+      'X-Places-Api-Version': '2025-06-17',
+      'Accept-Language': 'pt',
     },
-    body: JSON.stringify({
-      textQuery: `${d.name}, ${d.country}`,
-      languageCode: 'pt-BR',
-      pageSize: 1,
-    }),
   });
   if (!res.ok) {
-    console.warn(`⚠️ Places Text Search falhou para ${d.name}: HTTP ${res.status}`);
+    console.warn(`⚠️ Foursquare autocomplete falhou para ${d.name}: HTTP ${res.status}`);
     return null;
   }
   const body: any = await res.json();
-  const place = body.places?.[0];
-  if (place?.id) {
-    console.log(`ℹ️ ${d.name} -> ${place.id} (${place.displayName?.text ?? '?'})`);
+  const geo = body.results?.[0]?.geo;
+  const latitude = Number(geo?.center?.latitude);
+  const longitude = Number(geo?.center?.longitude);
+  const name = String(body.results?.[0]?.text?.primary || geo?.name || d.name).trim();
+  if (!name || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return null;
   }
-  return place?.id ?? null;
+  const providerPlaceId = `fsqgeo:${Buffer.from(
+    JSON.stringify({
+      n: name,
+      lat: latitude,
+      lng: longitude,
+      t: geo?.type || 'city',
+      s: String(body.results?.[0]?.text?.secondary || d.country),
+    }),
+    'utf8',
+  ).toString('base64url')}`;
+  console.log(`ℹ️ ${d.name} -> ${providerPlaceId} (${name})`);
+  return providerPlaceId;
 }
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -255,7 +269,7 @@ async function main() {
     );
     if (missingPlaceIds.length > 0) {
       console.warn(
-        `⚠️ Sem providerPlaceId (não aparecem em GET /home/destinations): ${missingPlaceIds.join(', ')}. Defina GOOGLE_MAPS_API_KEY e rode o seed novamente.`,
+        `⚠️ Sem providerPlaceId (não aparecem em GET /home/destinations): ${missingPlaceIds.join(', ')}. Defina FOURSQUARE_API_KEY e rode o seed novamente.`,
       );
     }
   }

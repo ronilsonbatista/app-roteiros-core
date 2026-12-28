@@ -159,7 +159,7 @@
 | `RESEND_API_KEY` | Secret | Sim (Restrito envio) | Não |
 | `EMAIL_FROM` | Non-Secret / Config | `2GO <administrativo@2goroteiros.com>` | Não |
 | `OPENAI_API_KEY` | Secret | Não | **SIM (USER GATE)** |
-| `GOOGLE_MAPS_API_KEY` | Secret | Não | **SIM (USER GATE)** |
+| `FOURSQUARE_API_KEY` | Secret | Não | **SIM (USER GATE)** |
 | `MERCADO_PAGO_ACCESS_TOKEN` | Secret | Não | **SIM (USER GATE)** |
 | `MERCADO_PAGO_WEBHOOK_SECRET` | Secret | Não | **SIM (USER GATE)** |
 | `SEED_ADMIN_EMAIL` | Bootstrap | Executado e Removido | Não |

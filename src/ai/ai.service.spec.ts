@@ -496,7 +496,7 @@ describe('AiService (Phase G3 AI Orchestration & Provenance)', () => {
                     expect.objectContaining({
                       title: 'Real Attraction',
                       providerPlaceId: 'valid-place-123',
-                      placeProvider: 'GOOGLE',
+                      placeProvider: 'FOURSQUARE',
                       latitude: 41.8902,
                       longitude: 12.4922,
                       ticketStatus: TicketStatus.TICKET_REQUIRED,

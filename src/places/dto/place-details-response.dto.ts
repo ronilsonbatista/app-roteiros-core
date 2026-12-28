@@ -139,7 +139,7 @@ export class PlaceDetailsDto {
 }
 
 export class PlaceSearchResultDto {
-  @ApiProperty({ example: 'GOOGLE' })
+  @ApiProperty({ example: 'FOURSQUARE' })
   provider: string;
 
   @ApiProperty({ example: 'ChIJrRMgU7ZhLxMRxAOFkC7I8Sg' })

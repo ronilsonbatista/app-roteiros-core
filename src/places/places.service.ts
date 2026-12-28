@@ -4,9 +4,13 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { GooglePlacesProvider } from './providers/google-places.provider';
-import { PlacesLocationBias } from './providers/places-provider.interface';
+import { FoursquarePlacesProvider } from './providers/foursquare-places.provider';
+import {
+  PlaceDetails,
+  PlacesLocationBias,
+} from './providers/places-provider.interface';
 import { isTripLocked } from '../trips/trips.util';
+import { isGooglePlaceId, placeProviderForId } from './place-provider.util';
 
 export type PlaceIconKind = 'city' | 'region' | 'country' | 'place';
 
@@ -19,11 +23,18 @@ export function placeIconKind(types: string[] = []): PlaceIconKind {
   return 'place';
 }
 
+type SavedPlaceContext = {
+  name: string;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+};
+
 @Injectable()
 export class PlacesService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly placesProvider: GooglePlacesProvider,
+    private readonly placesProvider: FoursquarePlacesProvider,
   ) {}
 
   async searchPlaces(
@@ -78,7 +89,7 @@ export class PlacesService {
     if (q.length < 2) return { items: [] };
 
     const locationBias = await this.resolveHotelLocationBias(bias);
-    // Sem bias o Google tende a devolver US (ex. San José CA) para q="Hotel".
+    // Sem bias a busca fica sem âncora de destino.
     if (!locationBias) return { items: [] };
 
     const places = await this.placesProvider.searchPlaces(q, {
@@ -136,20 +147,39 @@ export class PlacesService {
     const predictions = await this.placesProvider.autocompletePlaces(q);
     if (predictions.length === 0) return { items: [] };
 
-    // Destinos curados da Home casam pelo mesmo providerPlaceId.
+    const names = predictions.map((p) => p.name).filter(Boolean);
+    // Destinos curados da Home casam pelo providerPlaceId atual ou pelo nome,
+    // para IDs Google já gravados continuarem mostrando a imagem da Home.
     const curated = await this.prisma.baseTrip.findMany({
       where: {
-        providerPlaceId: { in: predictions.map((p) => p.providerPlaceId) },
         status: 'PUBLISHED',
         visibility: 'PUBLIC',
         homeSortOrder: { not: null },
+        OR: [
+          { providerPlaceId: { in: predictions.map((p) => p.providerPlaceId) } },
+          ...names.map((name) => ({
+            destination: { equals: name, mode: 'insensitive' as const },
+          })),
+          ...names.map((name) => ({
+            city: { equals: name, mode: 'insensitive' as const },
+          })),
+        ],
       },
-      select: { providerPlaceId: true, cardImage: true, coverImage: true },
+      select: {
+        providerPlaceId: true,
+        destination: true,
+        city: true,
+        cardImage: true,
+        coverImage: true,
+      },
     });
     const curatedImage = new Map<string, string>();
     for (const c of curated) {
       const img = c.cardImage ?? c.coverImage;
-      if (c.providerPlaceId && img) curatedImage.set(c.providerPlaceId, img);
+      if (!img) continue;
+      if (c.providerPlaceId) curatedImage.set(c.providerPlaceId, img);
+      if (c.destination) curatedImage.set(c.destination.trim().toLowerCase(), img);
+      if (c.city) curatedImage.set(c.city.trim().toLowerCase(), img);
     }
 
     const base = iconBaseUrl.replace(/\/$/, '');
@@ -160,16 +190,212 @@ export class PlacesService {
         subtitle: p.subtitle,
         iconUrl:
           curatedImage.get(p.providerPlaceId) ??
+          curatedImage.get(p.name.trim().toLowerCase()) ??
           `${base}/${placeIconKind(p.types)}.svg`,
       })),
     };
   }
 
   async getPlaceDetails(providerPlaceId: string) {
-    const details = await this.placesProvider.getPlaceDetails(providerPlaceId);
+    const id = String(providerPlaceId || '').trim();
+    if (isGooglePlaceId(id)) {
+      const matched = await this.resolveSavedGooglePlace(id);
+      if (!matched)
+        throw new NotFoundException('Local não encontrado no provedor.');
+      return matched;
+    }
+
+    const details = await this.placesProvider.getPlaceDetails(id);
     if (!details)
       throw new NotFoundException('Local não encontrado no provedor.');
     return details;
+  }
+
+  /**
+   * Saved trips keep their Google ChIJ ids. A live lookup matches the stored
+   * name and coordinates against Foursquare and does not delete the trip.
+   */
+  private async resolveSavedGooglePlace(
+    googlePlaceId: string,
+  ): Promise<PlaceDetails | null> {
+    const saved = await this.findSavedPlaceContext(googlePlaceId);
+    if (!saved?.name) return null;
+
+    const bias =
+      saved.latitude != null && saved.longitude != null
+        ? {
+            latitude: saved.latitude,
+            longitude: saved.longitude,
+            radiusMeters: 1500,
+          }
+        : undefined;
+
+    const query = [saved.name, saved.address].filter(Boolean).join(', ');
+    let hits = await this.placesProvider.searchPlaces(query || saved.name, {
+      locationBias: bias,
+    });
+    if ((!hits || hits.length === 0) && bias) {
+      hits = await this.placesProvider.searchPlaces(saved.name);
+    }
+
+    const match = this.pickSavedMatch(hits || [], saved);
+    if (!match?.providerPlaceId) return null;
+    return this.placesProvider.getPlaceDetails(match.providerPlaceId);
+  }
+
+  private pickSavedMatch(
+    hits: Array<{
+      providerPlaceId: string;
+      name: string;
+      latitude?: number;
+      longitude?: number;
+    }>,
+    saved: SavedPlaceContext,
+  ) {
+    const wanted = saved.name.trim().toLowerCase();
+    const named = hits.filter((hit) => {
+      const name = String(hit.name || '')
+        .trim()
+        .toLowerCase();
+      return name === wanted || name.includes(wanted) || wanted.includes(name);
+    });
+    const pool = named.length ? named : hits;
+    if (saved.latitude == null || saved.longitude == null) return pool[0];
+
+    let best = pool[0];
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const hit of pool) {
+      if (hit.latitude == null || hit.longitude == null) continue;
+      const distance = this.haversineMeters(
+        saved.latitude,
+        saved.longitude,
+        hit.latitude,
+        hit.longitude,
+      );
+      if (distance < bestDistance) {
+        best = hit;
+        bestDistance = distance;
+      }
+    }
+    if (bestDistance > 2500 && named.length === 0) return pool[0];
+    return best;
+  }
+
+  private haversineMeters(
+    lat1: number,
+    lon1: number,
+    lat2: number,
+    lon2: number,
+  ): number {
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  private async findSavedPlaceContext(
+    providerPlaceId: string,
+  ): Promise<SavedPlaceContext | null> {
+    const item = await this.prisma.itineraryItem.findFirst({
+      where: { providerPlaceId },
+      select: {
+        title: true,
+        location: true,
+        latitude: true,
+        longitude: true,
+      },
+    });
+    if (item?.title) {
+      return {
+        name: item.title,
+        address: item.location,
+        latitude: item.latitude,
+        longitude: item.longitude,
+      };
+    }
+
+    const stay = await this.prisma.tripAccommodation.findFirst({
+      where: { providerPlaceId },
+      select: {
+        name: true,
+        address: true,
+        latitude: true,
+        longitude: true,
+      },
+    });
+    if (stay?.name) {
+      return {
+        name: stay.name,
+        address: stay.address,
+        latitude: stay.latitude,
+        longitude: stay.longitude,
+      };
+    }
+
+    const attraction = await this.prisma.baseAttraction.findFirst({
+      where: { providerPlaceId },
+      select: {
+        name: true,
+        address: true,
+        latitude: true,
+        longitude: true,
+      },
+    });
+    if (attraction?.name) {
+      return {
+        name: attraction.name,
+        address: attraction.address,
+        latitude: attraction.latitude,
+        longitude: attraction.longitude,
+      };
+    }
+
+    const restaurant = await this.prisma.baseRestaurant.findFirst({
+      where: { providerPlaceId },
+      select: {
+        name: true,
+        address: true,
+        latitude: true,
+        longitude: true,
+      },
+    });
+    if (restaurant?.name) {
+      return {
+        name: restaurant.name,
+        address: restaurant.address,
+        latitude: restaurant.latitude,
+        longitude: restaurant.longitude,
+      };
+    }
+
+    const baseTrip = await this.prisma.baseTrip.findFirst({
+      where: { providerPlaceId },
+      select: { destination: true, city: true, country: true },
+    });
+    if (baseTrip) {
+      const name = (baseTrip.city || baseTrip.destination || '').trim();
+      if (name) {
+        return {
+          name,
+          address: [baseTrip.destination, baseTrip.country]
+            .filter(Boolean)
+            .join(', '),
+        };
+      }
+    }
+
+    const tip = await this.prisma.destinationTip.findFirst({
+      where: { providerPlaceId },
+      select: { destinationName: true },
+    });
+    if (tip?.destinationName) {
+      return { name: tip.destinationName };
+    }
+
+    return null;
   }
 
   async enrichItineraryItem(
@@ -203,12 +429,13 @@ export class PlacesService {
     }
 
     const details = await this.getPlaceDetails(providerPlaceId);
+    const storedId = details.providerPlaceId || providerPlaceId;
 
     return this.prisma.itineraryItem.update({
       where: { id: itemId },
       data: {
-        providerPlaceId,
-        placeProvider: 'GOOGLE',
+        providerPlaceId: storedId,
+        placeProvider: placeProviderForId(storedId),
         location: item.location || details.formattedAddress,
         latitude: details.latitude,
         longitude: details.longitude,
@@ -224,12 +451,13 @@ export class PlacesService {
     if (!attr) throw new NotFoundException('BaseAttraction não encontrada');
 
     const details = await this.getPlaceDetails(providerPlaceId);
+    const storedId = details.providerPlaceId || providerPlaceId;
 
     return this.prisma.baseAttraction.update({
       where: { id },
       data: {
-        providerPlaceId,
-        placeProvider: 'GOOGLE',
+        providerPlaceId: storedId,
+        placeProvider: placeProviderForId(storedId),
         address: attr.address || details.formattedAddress,
         latitude: details.latitude,
         longitude: details.longitude,
@@ -243,12 +471,13 @@ export class PlacesService {
     if (!rest) throw new NotFoundException('BaseRestaurant não encontrado');
 
     const details = await this.getPlaceDetails(providerPlaceId);
+    const storedId = details.providerPlaceId || providerPlaceId;
 
     return this.prisma.baseRestaurant.update({
       where: { id },
       data: {
-        providerPlaceId,
-        placeProvider: 'GOOGLE',
+        providerPlaceId: storedId,
+        placeProvider: placeProviderForId(storedId),
         address: rest.address || details.formattedAddress,
         latitude: details.latitude,
         longitude: details.longitude,
@@ -267,12 +496,13 @@ export class PlacesService {
     if (!item) throw new NotFoundException('ItineraryItem não encontrado');
 
     const details = await this.getPlaceDetails(providerPlaceId);
+    const storedId = details.providerPlaceId || providerPlaceId;
 
     return this.prisma.itineraryItem.update({
       where: { id: itemId },
       data: {
-        providerPlaceId,
-        placeProvider: 'GOOGLE',
+        providerPlaceId: storedId,
+        placeProvider: placeProviderForId(storedId),
         location: item.location || details.formattedAddress,
         latitude: details.latitude,
         longitude: details.longitude,

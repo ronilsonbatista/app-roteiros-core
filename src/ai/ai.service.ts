@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OpenAIProvider } from './providers/openai.provider';
 import { CurationRetrievalService } from './curation/curation-retrieval.service';
 import { PlacesService } from '../places/places.service';
+import { placeProviderForId } from '../places/place-provider.util';
 import { estimateTransit } from './transit.util';
 import {
   ItineraryCategory,
@@ -647,7 +648,7 @@ export class AiService {
       let providerPlaceId =
         item.providerPlaceId || curated?.providerPlaceId || null;
       let placeProvider =
-        item.placeProvider || (providerPlaceId ? 'GOOGLE' : null);
+        item.placeProvider || placeProviderForId(providerPlaceId);
       let latitude =
         item.latitude != null
           ? Number(item.latitude)
@@ -683,7 +684,8 @@ export class AiService {
         }
 
         if (details) {
-          placeProvider = 'GOOGLE';
+          providerPlaceId = details.providerPlaceId || providerPlaceId;
+          placeProvider = placeProviderForId(providerPlaceId);
           if (details.latitude != null && details.longitude != null) {
             latitude = details.latitude;
             longitude = details.longitude;
@@ -731,7 +733,7 @@ export class AiService {
               latitude = Number(hit.latitude);
               longitude = Number(hit.longitude);
               providerPlaceId = providerPlaceId || hit.providerPlaceId || null;
-              placeProvider = providerPlaceId ? 'GOOGLE' : placeProvider;
+              placeProvider = placeProviderForId(providerPlaceId) || placeProvider;
               if (
                 hit.formattedAddress &&
                 (!location || location === 'Destino')

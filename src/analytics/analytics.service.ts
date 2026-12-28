@@ -414,7 +414,7 @@ export class AnalyticsService {
       databaseStatus: dbStatus,
       uploadsFolderExists: fs.existsSync(path.join(process.cwd(), 'uploads')),
       openaiConfigured: !!process.env.OPENAI_API_KEY,
-      googlePlacesConfigured: !!process.env.GOOGLE_MAPS_API_KEY,
+      googlePlacesConfigured: !!process.env.FOURSQUARE_API_KEY,
       mediaStorageProvider: process.env.MEDIA_STORAGE_PROVIDER || 'local',
       timestamp: new Date().toISOString(),
     };

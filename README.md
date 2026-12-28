@@ -35,7 +35,7 @@ O sistema foi arquitetado visando escalabilidade, modularidade e segurança.
 | **Segurança** | JWT, Helmet & Throttler | Proteção contra ataques comuns, limitação de requisições e RBAC. |
 | **Mensageria / Upload** | Filesystem, MinIO ou S3/R2 | Uploads com validação de mime e tamanho. O banco de imagens guarda só a chave; o binário fica no object storage. |
 | **Integração IA** | OpenAI API | Geração automatizada de roteiros com base no perfil de viagem. |
-| **Integração Mapas** | Google Places API | Pesquisa de atrações reais, geolocalização e enriquecimento de locais. |
+| **Integração Mapas** | Foursquare Places API | Pesquisa de atrações reais, geolocalização e enriquecimento de locais. |
 
 ---
 
@@ -50,7 +50,7 @@ A API possui módulos funcionais principais projetados para a experiência do us
 - **Trip Days**: Organização de dias de roteiro (`/trips/:id/days`) que subdividem uma viagem.
 - **Itinerary**: Gestão e ordenação de atividades/atrações (`/trip-days/:id/items`) contendo horários, notas e custos.
 - **Participants**: Sistema de convites (`/trips/:id/participants`) para planejamento compartilhado.
-- **Places**: Integração de pesquisa de locais do Google Places e preenchimento automático.
+- **Places**: Integração de pesquisa de locais do Foursquare Places e preenchimento automático.
 - **Media**: Upload seguro de avatares e imagens de capa de viagem para o diretório `uploads` ou S3.
 - **Image Bank**: Catálogo de destinos, cidades e 5 fotos HD de pontos turísticos por cidade publicada (`/image-bank`, escrita em `/admin/image-bank`). Metadados no PostgreSQL de `IMAGE_BANK_DATABASE_URL`; o arquivo fica no disco local ou num bucket S3/R2.
 - **Billing**: Catálogo de produtos premium (`/products`) e fluxo de compras mockado (`/purchases`).
