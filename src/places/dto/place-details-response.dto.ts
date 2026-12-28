@@ -4,28 +4,36 @@ export class PlacePhotoAuthorAttributionDto {
   @ApiPropertyOptional({ example: 'João Silva' })
   displayName?: string;
 
-  @ApiPropertyOptional({ example: 'https://maps.google.com/maps/contrib/123' })
+  @ApiPropertyOptional({
+    example: 'https://commons.wikimedia.org/wiki/File:Colosseo_2020.jpg',
+  })
   uri?: string;
 
-  @ApiPropertyOptional({ example: 'https://lh3.googleusercontent.com/...' })
+  @ApiPropertyOptional({
+    example: 'https://creativecommons.org/licenses/by-sa/4.0',
+    description: 'URL da licença da foto',
+  })
   photoUri?: string;
 }
 
 export class PlacePhotoDto {
-  @ApiProperty({ example: 'places/ChIJ.../photos/AXCi2Q...' })
+  @ApiProperty({ example: 'Colosseo 2020.jpg' })
   name: string;
 
-  @ApiPropertyOptional({ example: 1600 })
+  @ApiPropertyOptional({ example: 1200 })
   widthPx?: number;
 
-  @ApiPropertyOptional({ example: 1067 })
+  @ApiPropertyOptional({ example: 800 })
   heightPx?: number;
 
   @ApiPropertyOptional({
-    example: 'https://lh3.googleusercontent.com/places/...',
-    description: 'URI pública resolvida do Google (sem API key)',
+    example: 'https://core.example/uploads/place-photos/colosseo.jpg',
+    description: 'Miniatura servida pelo Core. O app não baixa a Wikimedia direto.',
   })
   photoUri?: string;
+
+  @ApiPropertyOptional({ example: 'CC BY-SA 4.0' })
+  licenseName?: string;
 
   @ApiPropertyOptional({ type: [PlacePhotoAuthorAttributionDto] })
   authorAttributions?: PlacePhotoAuthorAttributionDto[];

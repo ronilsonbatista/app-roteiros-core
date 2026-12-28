@@ -141,7 +141,7 @@ export class PlacesController {
   @ApiOperation({
     summary: 'Obter detalhes verificados de um lugar específico',
     description:
-      'Retorna PlaceDetails enriquecido (name, formattedAddress, latitude, longitude, rating, userRatingsTotal, openingHoursText, weekdayDescriptions, priceLevelDisplay, editorialSummary, photos e reviews).',
+      'Retorna PlaceDetails com campos Pro do Foursquare (name, formattedAddress, latitude, longitude, websiteUri, internationalPhoneNumber). photos vem de Wikidata/Commons quando há foto própria com licença livre; senão photos=[]. A resposta segue o envelope { success, data, timestamp }.',
   })
   @ApiResponse({
     status: 200,

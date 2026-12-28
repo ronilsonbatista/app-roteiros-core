@@ -3,13 +3,17 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { FoursquarePlacesProvider } from './providers/foursquare-places.provider';
 import {
   PlaceDetails,
+  PlacePhoto,
   PlacesLocationBias,
 } from './providers/places-provider.interface';
+import { PlacePhotoService } from './photos/place-photo.service';
+import { isFoodCategory } from './photos/place-photo-match';
 import { isTripLocked } from '../trips/trips.util';
 import {
   PLACE_PROVIDER_MANUAL,
@@ -47,6 +51,7 @@ export class PlacesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly placesProvider: FoursquarePlacesProvider,
+    @Optional() private readonly placePhotos?: PlacePhotoService,
   ) {}
 
   async searchPlaces(
@@ -214,19 +219,100 @@ export class PlacesService {
       const manual = this.manualPlaceDetails(id);
       if (!manual)
         throw new NotFoundException('Local manual não encontrado.');
-      return manual;
+      return this.withFreePhoto(manual);
     }
     if (isGooglePlaceId(id)) {
       const matched = await this.resolveSavedGooglePlace(id);
       if (!matched)
         throw new NotFoundException('Local não encontrado no provedor.');
-      return matched;
+      return this.withFreePhoto(matched);
     }
 
     const details = await this.placesProvider.getPlaceDetails(id);
     if (!details)
       throw new NotFoundException('Local não encontrado no provedor.');
-    return details;
+    return this.withFreePhoto(details);
+  }
+
+  /** Foto livre só com nome e coordenada. Sem casamento, a lista fica vazia. */
+  async resolveFreePhoto(input: {
+    name?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    providerPlaceId?: string | null;
+    address?: string | null;
+  }): Promise<PlacePhoto | null> {
+    if (!this.placePhotos) return null;
+    const name = String(input.name || '').trim();
+    if (
+      !name ||
+      input.latitude == null ||
+      input.longitude == null ||
+      !Number.isFinite(input.latitude) ||
+      !Number.isFinite(input.longitude)
+    ) {
+      return null;
+    }
+    return this.placePhotos.resolvePhoto({
+      name,
+      latitude: input.latitude,
+      longitude: input.longitude,
+      providerPlaceId: input.providerPlaceId,
+      address: input.address,
+    });
+  }
+
+  async attachTripItemPhotos(trip: {
+    days?: Array<{
+      items?: Array<{
+        title?: string | null;
+        category?: string | null;
+        location?: string | null;
+        latitude?: number | null;
+        longitude?: number | null;
+        providerPlaceId?: string | null;
+        imageUrl?: string | null;
+      }>;
+    }>;
+  }): Promise<void> {
+    const items = (trip.days || []).flatMap((day) => day.items || []);
+    const targets = items.filter(
+      (item) =>
+        !isFoodCategory(item.category) &&
+        Boolean(String(item.title || '').trim()) &&
+        item.latitude != null &&
+        item.longitude != null,
+    );
+    const concurrency = 3;
+    for (let i = 0; i < targets.length; i += concurrency) {
+      const slice = targets.slice(i, i + concurrency);
+      await Promise.all(
+        slice.map(async (item) => {
+          const photo = await this.resolveFreePhoto({
+            name: item.title,
+            latitude: item.latitude,
+            longitude: item.longitude,
+            providerPlaceId: item.providerPlaceId,
+            address: item.location,
+          });
+          if (photo?.photoUri) item.imageUrl = photo.photoUri;
+        }),
+      );
+    }
+  }
+
+  private async withFreePhoto(details: PlaceDetails): Promise<PlaceDetails> {
+    const photo = await this.resolveFreePhoto({
+      name: details.name,
+      latitude: details.latitude,
+      longitude: details.longitude,
+      providerPlaceId: details.providerPlaceId,
+      address: details.formattedAddress,
+    });
+    return {
+      ...details,
+      photos: photo ? [photo] : [],
+    };
   }
 
   createManualPlace(dto: ManualPlaceDto): PlaceDetails {

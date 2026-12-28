@@ -7,15 +7,11 @@ import {
   PlaceDetails,
   PlaceAutocompleteResult,
   PlacesLocationBias,
-  PlacePhoto,
-  PlaceReview,
-  priceLevelToDisplay,
 } from './places-provider.interface';
 import {
   PLACE_PROVIDER_FOURSQUARE,
   decodeGeoPlaceId,
   encodeGeoPlaceId,
-  foursquareRatingToFive,
   geoTypesForIcon,
   googleMapsSearchUri,
   isGooglePlaceId,
@@ -35,6 +31,7 @@ const LODGING_CATEGORY_IDS = [
   '56aa371be4b08b9a8d5734e1', // Vacation Rental
 ].join(',');
 
+/** Campos Pro: localização básica. Premium (nota, horário, foto) não é pedido. */
 const SEARCH_PRO_FIELDS = [
   'fsq_place_id',
   'name',
@@ -46,34 +43,11 @@ const SEARCH_PRO_FIELDS = [
   'tel',
 ].join(',');
 
-const SEARCH_FIELDS = [SEARCH_PRO_FIELDS, 'rating', 'price', 'stats'].join(',');
-
 const DETAILS_PRO_FIELDS = SEARCH_PRO_FIELDS;
-
-const DETAILS_FIELDS = [
-  SEARCH_FIELDS,
-  'description',
-  'hours',
-  'photos',
-  'tips',
-].join(',');
-
-const WEEKDAYS_PT = [
-  '',
-  'segunda-feira',
-  'terça-feira',
-  'quarta-feira',
-  'quinta-feira',
-  'sexta-feira',
-  'sábado',
-  'domingo',
-];
 
 @Injectable()
 export class FoursquarePlacesProvider implements PlacesProvider {
   private readonly logger = new Logger(FoursquarePlacesProvider.name);
-  private readonly maxDetailPhotos = 5;
-  private readonly maxDetailReviews = 5;
 
   constructor(private readonly httpService: HttpService) {}
 
@@ -109,42 +83,17 @@ export class FoursquarePlacesProvider implements PlacesProvider {
     );
   }
 
-  /** Premium fields (rating, price, hours, photos) fail with 429 when credits are gone. */
-  private isPremiumUnavailable(error: any): boolean {
-    const status = Number(error?.response?.status);
-    if (status === 402 || status === 429) return true;
-    if (status !== 403) return false;
-    const message = String(
-      error?.response?.data?.message || error?.message || '',
-    );
-    return /credit|premium|billing/i.test(message);
-  }
-
-  private async getWithPremiumFallback(
+  private async getPro(
     url: string,
     params: Record<string, string | number>,
-    premiumFields: string,
-    proFields: string,
+    fields: string,
   ) {
-    try {
-      return await firstValueFrom(
-        this.httpService.get(url, {
-          headers: this.headers(),
-          params: { ...params, fields: premiumFields },
-        }),
-      );
-    } catch (error) {
-      if (!this.isPremiumUnavailable(error)) throw error;
-      this.logger.warn(
-        'Foursquare premium fields unavailable; retrying with Pro fields',
-      );
-      return firstValueFrom(
-        this.httpService.get(url, {
-          headers: this.headers(),
-          params: { ...params, fields: proFields },
-        }),
-      );
-    }
+    return firstValueFrom(
+      this.httpService.get(url, {
+        headers: this.headers(),
+        params: { ...params, fields },
+      }),
+    );
   }
 
   async searchPlaces(
@@ -273,10 +222,9 @@ export class FoursquarePlacesProvider implements PlacesProvider {
     }
 
     try {
-      const response = await this.getWithPremiumFallback(
+      const response = await this.getPro(
         `${API_BASE}/places/${encodeURIComponent(id)}`,
         { tel_format: 'E164' },
-        DETAILS_FIELDS,
         DETAILS_PRO_FIELDS,
       );
       const place = response.data;
@@ -336,10 +284,9 @@ export class FoursquarePlacesProvider implements PlacesProvider {
     }
 
     try {
-      const response = await this.getWithPremiumFallback(
+      const response = await this.getPro(
         `${API_BASE}/places/search`,
         params,
-        SEARCH_FIELDS,
         SEARCH_PRO_FIELDS,
       );
       return this.mapSearchResults(response.data?.results || []);
@@ -359,10 +306,9 @@ export class FoursquarePlacesProvider implements PlacesProvider {
       delete retryParams.near;
       retryParams.ll = `${anchor.latitude},${anchor.longitude}`;
       retryParams.radius = 50000;
-      const retry = await this.getWithPremiumFallback(
+      const retry = await this.getPro(
         `${API_BASE}/places/search`,
         retryParams,
-        SEARCH_FIELDS,
         SEARCH_PRO_FIELDS,
       );
       return this.mapSearchResults(retry.data?.results || []);
@@ -381,7 +327,6 @@ export class FoursquarePlacesProvider implements PlacesProvider {
       .map((place) => {
         const latitude = this.readNumber(place.latitude);
         const longitude = this.readNumber(place.longitude);
-        const priceLevel = this.readNumber(place.price);
         return {
           provider: PLACE_PROVIDER_FOURSQUARE,
           providerPlaceId: String(place.fsq_place_id),
@@ -389,13 +334,9 @@ export class FoursquarePlacesProvider implements PlacesProvider {
           formattedAddress: this.formatAddress(place.location),
           latitude,
           longitude,
-          rating: foursquareRatingToFive(place.rating),
-          userRatingsTotal: this.readNumber(place.stats?.total_ratings),
           googleMapsUri: googleMapsSearchUri(place.name, latitude, longitude),
           websiteUri: place.website || undefined,
           types: this.categoryTypes(place.categories),
-          priceLevel,
-          priceLevelDisplay: priceLevelToDisplay(priceLevel),
         };
       });
   }
@@ -446,7 +387,6 @@ export class FoursquarePlacesProvider implements PlacesProvider {
   private mapDetails(place: any, fallbackId: string): PlaceDetails {
     const latitude = this.readNumber(place.latitude);
     const longitude = this.readNumber(place.longitude);
-    const priceLevel = this.readNumber(place.price);
     const types = this.categoryTypes(place.categories);
     const primary = place.categories?.[0];
     return {
@@ -455,92 +395,15 @@ export class FoursquarePlacesProvider implements PlacesProvider {
       formattedAddress: this.formatAddress(place.location),
       latitude,
       longitude,
-      rating: foursquareRatingToFive(place.rating),
-      userRatingsTotal: this.readNumber(place.stats?.total_ratings),
       internationalPhoneNumber: place.tel || undefined,
       websiteUri: place.website || undefined,
       googleMapsUri: googleMapsSearchUri(place.name, latitude, longitude),
-      priceLevel,
-      priceLevelDisplay: priceLevelToDisplay(priceLevel),
       types,
       primaryType: types[0],
       primaryTypeDisplayName: primary?.name || primary?.short_name,
-      openingHoursText: this.formatOpeningHoursText(place.hours),
-      weekdayDescriptions: this.weekdayDescriptions(place.hours),
-      editorialSummary: place.description || undefined,
-      photos: this.mapPhotos(place.photos || []),
-      reviews: this.mapTips(place.tips || []),
+      photos: [],
+      reviews: [],
     };
-  }
-
-  private mapPhotos(rawPhotos: any[]): PlacePhoto[] {
-    return rawPhotos.slice(0, this.maxDetailPhotos).flatMap((photo) => {
-      const prefix = photo?.prefix;
-      const suffix = photo?.suffix;
-      if (!prefix || !suffix) return [];
-      const photoUri = `${prefix}1200x1200${suffix}`;
-      return [
-        {
-          name: String(photo.fsq_photo_id || photo.id || photoUri),
-          widthPx: this.readNumber(photo.width),
-          heightPx: this.readNumber(photo.height),
-          photoUri,
-        },
-      ];
-    });
-  }
-
-  private mapTips(rawTips: any[]): PlaceReview[] {
-    return rawTips.slice(0, this.maxDetailReviews).map((tip) => ({
-      text: tip?.text,
-      publishTime: tip?.created_at,
-    }));
-  }
-
-  private formatOpeningHoursText(hours?: {
-    display?: string;
-    regular?: Array<{ day?: number; open?: string; close?: string }>;
-  }): string | undefined {
-    const today = this.foursquareWeekday();
-    const period = (hours?.regular || []).find((entry) => entry.day === today);
-    if (period?.open && period?.close) {
-      return `${this.hhmm(period.open)}-${this.hhmm(period.close)}`;
-    }
-    if (hours?.display) return hours.display;
-    return undefined;
-  }
-
-  private weekdayDescriptions(hours?: {
-    regular?: Array<{ day?: number; open?: string; close?: string }>;
-  }): string[] | undefined {
-    const regular = hours?.regular || [];
-    if (!regular.length) return undefined;
-    const byDay = new Map<number, string[]>();
-    for (const entry of regular) {
-      if (!entry.day || !entry.open || !entry.close) continue;
-      const label = `${this.hhmm(entry.open)}–${this.hhmm(entry.close)}`;
-      const list = byDay.get(entry.day) || [];
-      list.push(label);
-      byDay.set(entry.day, list);
-    }
-    const lines: string[] = [];
-    for (let day = 1; day <= 7; day += 1) {
-      const slots = byDay.get(day);
-      lines.push(
-        `${WEEKDAYS_PT[day]}: ${slots?.length ? slots.join(', ') : 'Fechado'}`,
-      );
-    }
-    return lines;
-  }
-
-  private foursquareWeekday(): number {
-    const jsDay = new Date().getDay();
-    return jsDay === 0 ? 7 : jsDay;
-  }
-
-  private hhmm(raw: string): string {
-    const digits = String(raw || '').replace(/\D/g, '').padStart(4, '0');
-    return `${digits.slice(0, 2)}:${digits.slice(2, 4)}`;
   }
 
   private formatAddress(location?: {
