@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { FoursquarePlacesProvider } from './providers/foursquare-places.provider';
@@ -10,7 +11,18 @@ import {
   PlacesLocationBias,
 } from './providers/places-provider.interface';
 import { isTripLocked } from '../trips/trips.util';
-import { isGooglePlaceId, placeProviderForId } from './place-provider.util';
+import {
+  PLACE_PROVIDER_MANUAL,
+  decodeManualPlaceId,
+  encodeManualPlaceId,
+  googleMapsSearchUri,
+  isGooglePlaceId,
+  isManualPlaceId,
+  placeProviderForId,
+  readManualCoordinates,
+} from './place-provider.util';
+import { EnrichPlaceDto } from './dto/enrich-place.dto';
+import { ManualPlaceDto } from './dto/manual-place.dto';
 
 export type PlaceIconKind = 'city' | 'region' | 'country' | 'place';
 
@@ -198,6 +210,12 @@ export class PlacesService {
 
   async getPlaceDetails(providerPlaceId: string) {
     const id = String(providerPlaceId || '').trim();
+    if (isManualPlaceId(id)) {
+      const manual = this.manualPlaceDetails(id);
+      if (!manual)
+        throw new NotFoundException('Local manual não encontrado.');
+      return manual;
+    }
     if (isGooglePlaceId(id)) {
       const matched = await this.resolveSavedGooglePlace(id);
       if (!matched)
@@ -209,6 +227,93 @@ export class PlacesService {
     if (!details)
       throw new NotFoundException('Local não encontrado no provedor.');
     return details;
+  }
+
+  createManualPlace(dto: ManualPlaceDto): PlaceDetails {
+    const name = String(dto.name || '').trim();
+    if (!name) throw new BadRequestException('Informe o nome do lugar.');
+    if (
+      (dto.latitude == null) !== (dto.longitude == null) ||
+      ((dto.latitude != null || dto.longitude != null) &&
+        !readManualCoordinates(dto.latitude, dto.longitude))
+    ) {
+      throw new BadRequestException(
+        'Informe latitude e longitude juntas, ou omita as duas.',
+      );
+    }
+    const coords = readManualCoordinates(dto.latitude, dto.longitude);
+    const address = String(dto.address || '').trim();
+    const providerPlaceId = encodeManualPlaceId({
+      name,
+      address: address || undefined,
+      latitude: coords?.latitude,
+      longitude: coords?.longitude,
+    });
+    return this.manualPlaceDetails(providerPlaceId)!;
+  }
+
+  private manualPlaceDetails(providerPlaceId: string): PlaceDetails | null {
+    const manual = decodeManualPlaceId(providerPlaceId);
+    if (!manual) return null;
+    return {
+      providerPlaceId,
+      name: manual.name,
+      formattedAddress: manual.address,
+      latitude: manual.latitude,
+      longitude: manual.longitude,
+      googleMapsUri: googleMapsSearchUri(
+        manual.address || manual.name,
+        manual.latitude,
+        manual.longitude,
+      ),
+      types: ['manual'],
+    };
+  }
+
+  /**
+   * Resolve a provider place when lookup works. If Premium/Pro lookup fails,
+   * or no provider id was sent, keep the typed name, address and coordinates.
+   */
+  async resolvePlaceForSave(dto: EnrichPlaceDto): Promise<PlaceDetails> {
+    const providerPlaceId = String(dto.providerPlaceId || '').trim();
+    const manualName = String(dto.name || '').trim();
+
+    if (providerPlaceId) {
+      try {
+        return await this.getPlaceDetails(providerPlaceId);
+      } catch (error) {
+        if (!manualName) throw error;
+      }
+    }
+
+    if (!manualName) {
+      throw new BadRequestException(
+        'Informe o id do lugar ou o nome para salvar manualmente.',
+      );
+    }
+
+    return this.manualPlaceFromKnownFields({
+      name: manualName,
+      address: dto.address,
+      latitude: dto.latitude,
+      longitude: dto.longitude,
+    });
+  }
+
+  /** Build a local place from fields the caller already knows. Incomplete coordinates are omitted. */
+  manualPlaceFromKnownFields(input: {
+    name: string;
+    address?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+  }): PlaceDetails {
+    const coords = readManualCoordinates(input.latitude, input.longitude);
+    return this.createManualPlace({
+      name: input.name,
+      address: input.address || undefined,
+      latitude: coords?.latitude,
+      longitude: coords?.longitude,
+    });
   }
 
   /**
@@ -401,8 +506,9 @@ export class PlacesService {
   async enrichItineraryItem(
     userId: string,
     itemId: string,
-    providerPlaceId: string,
+    dto: EnrichPlaceDto | string,
   ) {
+    const placeDto = typeof dto === 'string' ? { providerPlaceId: dto } : dto;
     const item = await this.prisma.itineraryItem.findUnique({
       where: { id: itemId },
       include: {
@@ -428,66 +534,82 @@ export class PlacesService {
       );
     }
 
-    const details = await this.getPlaceDetails(providerPlaceId);
-    const storedId = details.providerPlaceId || providerPlaceId;
+    const details = await this.resolvePlaceForSave(placeDto);
+    const storedId = details.providerPlaceId || placeDto.providerPlaceId;
+    const manual = placeProviderForId(storedId) === PLACE_PROVIDER_MANUAL;
 
     return this.prisma.itineraryItem.update({
       where: { id: itemId },
       data: {
         providerPlaceId: storedId,
         placeProvider: placeProviderForId(storedId),
-        location: item.location || details.formattedAddress,
-        latitude: details.latitude,
-        longitude: details.longitude,
+        location: manual
+          ? details.formattedAddress || placeDto.address || item.location
+          : item.location || details.formattedAddress,
+        latitude: details.latitude ?? item.latitude,
+        longitude: details.longitude ?? item.longitude,
         googleMapsLink: item.googleMapsLink || details.googleMapsUri,
         externalLink: item.externalLink || details.websiteUri,
+        title: manual && details.name ? details.name : item.title,
         isUserModified: true,
       },
     });
   }
 
-  async enrichBaseAttraction(id: string, providerPlaceId: string) {
+  async enrichBaseAttraction(id: string, dto: EnrichPlaceDto | string) {
+    const placeDto = typeof dto === 'string' ? { providerPlaceId: dto } : dto;
     const attr = await this.prisma.baseAttraction.findUnique({ where: { id } });
     if (!attr) throw new NotFoundException('BaseAttraction não encontrada');
 
-    const details = await this.getPlaceDetails(providerPlaceId);
-    const storedId = details.providerPlaceId || providerPlaceId;
+    const details = await this.resolvePlaceForSave(placeDto);
+    const storedId = details.providerPlaceId || placeDto.providerPlaceId;
 
     return this.prisma.baseAttraction.update({
       where: { id },
       data: {
         providerPlaceId: storedId,
         placeProvider: placeProviderForId(storedId),
-        address: attr.address || details.formattedAddress,
-        latitude: details.latitude,
-        longitude: details.longitude,
+        address:
+          placeProviderForId(storedId) === PLACE_PROVIDER_MANUAL
+            ? details.formattedAddress || placeDto.address || attr.address
+            : attr.address || details.formattedAddress,
+        latitude: details.latitude ?? attr.latitude,
+        longitude: details.longitude ?? attr.longitude,
         googleMapsLink: attr.googleMapsLink || details.googleMapsUri,
       },
     });
   }
 
-  async enrichBaseRestaurant(id: string, providerPlaceId: string) {
+  async enrichBaseRestaurant(id: string, dto: EnrichPlaceDto | string) {
+    const placeDto = typeof dto === 'string' ? { providerPlaceId: dto } : dto;
     const rest = await this.prisma.baseRestaurant.findUnique({ where: { id } });
     if (!rest) throw new NotFoundException('BaseRestaurant não encontrado');
 
-    const details = await this.getPlaceDetails(providerPlaceId);
-    const storedId = details.providerPlaceId || providerPlaceId;
+    const details = await this.resolvePlaceForSave(placeDto);
+    const storedId = details.providerPlaceId || placeDto.providerPlaceId;
 
     return this.prisma.baseRestaurant.update({
       where: { id },
       data: {
         providerPlaceId: storedId,
         placeProvider: placeProviderForId(storedId),
-        address: rest.address || details.formattedAddress,
-        latitude: details.latitude,
-        longitude: details.longitude,
+        address:
+          placeProviderForId(storedId) === PLACE_PROVIDER_MANUAL
+            ? details.formattedAddress || placeDto.address || rest.address
+            : rest.address || details.formattedAddress,
+        latitude: details.latitude ?? rest.latitude,
+        longitude: details.longitude ?? rest.longitude,
         googleMapsLink: rest.googleMapsLink || details.googleMapsUri,
         rating: rest.rating || details.rating,
       },
     });
   }
 
-  async enrichItineraryItemAdmin(itemId: string, providerPlaceId: string) {
+  async enrichItineraryItemAdmin(
+    itemId: string,
+    dto: EnrichPlaceDto | string,
+  ) {
+    const placeDto = typeof dto === 'string' ? { providerPlaceId: dto } : dto;
     const item = await this.prisma.itineraryItem.findUnique({
       where: { id: itemId },
       include: { tripDay: { include: { trip: true } } },
@@ -495,19 +617,23 @@ export class PlacesService {
 
     if (!item) throw new NotFoundException('ItineraryItem não encontrado');
 
-    const details = await this.getPlaceDetails(providerPlaceId);
-    const storedId = details.providerPlaceId || providerPlaceId;
+    const details = await this.resolvePlaceForSave(placeDto);
+    const storedId = details.providerPlaceId || placeDto.providerPlaceId;
+    const manual = placeProviderForId(storedId) === PLACE_PROVIDER_MANUAL;
 
     return this.prisma.itineraryItem.update({
       where: { id: itemId },
       data: {
         providerPlaceId: storedId,
         placeProvider: placeProviderForId(storedId),
-        location: item.location || details.formattedAddress,
-        latitude: details.latitude,
-        longitude: details.longitude,
+        location: manual
+          ? details.formattedAddress || placeDto.address || item.location
+          : item.location || details.formattedAddress,
+        latitude: details.latitude ?? item.latitude,
+        longitude: details.longitude ?? item.longitude,
         googleMapsLink: item.googleMapsLink || details.googleMapsUri,
         externalLink: item.externalLink || details.websiteUri,
+        title: manual && details.name ? details.name : item.title,
         isUserModified: true,
       },
     });

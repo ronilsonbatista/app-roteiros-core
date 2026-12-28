@@ -1635,6 +1635,72 @@
         ]
       }
     },
+    "/trips/{id}/weather": {
+      "get": {
+        "description": "Dono ou convidado aceito. Usa coordenadas já gravadas no roteiro e Open-Meteo. Sem coordenada, devolve days vazio.",
+        "operationId": "TripsController_getWeather",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Previsão diária do destino da viagem",
+        "tags": [
+          "Trips - App"
+        ]
+      }
+    },
     "/trips/{id}": {
       "get": {
         "description": "Inclui `isGuest` e `isOwner` além dos dias/itens (com gating a partir do Dia 2 se não desbloqueada) e hospedagem.",
@@ -2190,7 +2256,7 @@
             }
           }
         },
-        "summary": "Buscar lugares (Google Places Text Search)",
+        "summary": "Buscar lugares (Foursquare Places)",
         "tags": [
           "Places - App",
           "Places - App"
@@ -2263,7 +2329,7 @@
     },
     "/places/hotels/autocomplete": {
       "get": {
-        "description": "Público (auth opcional). Google Places Autocomplete restrito a lodging. Sem fotos. Requer bias: lat+lng e/ou providerPlaceId do destino (resolvido no Core). Sem bias retorna items=[] — não chama o provedor (evita default San José CA / US para q genérico). Envelope { success, data, timestamp }. Rate limit: 60 req/min por IP. Após selecionar, use GET /places/:providerPlaceId e POST /trips/:id/accommodation.",
+        "description": "Público (auth opcional). Autocomplete de hospedagens. Sem fotos. Requer bias: lat+lng e/ou providerPlaceId do destino (resolvido no Core). Sem bias retorna items=[]. Envelope { success, data, timestamp }. Rate limit: 60 req/min por IP. Após selecionar, use GET /places/:providerPlaceId e POST /trips/:id/accommodation.",
         "operationId": "PlacesController_autocompleteHotels",
         "parameters": [
           {
@@ -2368,7 +2434,7 @@
     },
     "/places/hotels/search": {
       "get": {
-        "description": "Público (auth opcional). Google Places Text Search com includedType=lodging. Mesmo contrato de bias que autocomplete (lat+lng e/ou providerPlaceId); sem bias retorna items=[]. Preferir GET /places/hotels/autocomplete no typeahead (SKU mais barato). Rate limit: 30 req/min por IP.",
+        "description": "Público (auth opcional). Busca de hospedagens. Mesmo contrato de bias que autocomplete (lat+lng e/ou providerPlaceId); sem bias retorna items=[]. Preferir GET /places/hotels/autocomplete no typeahead. Rate limit: 30 req/min por IP.",
         "operationId": "PlacesController_searchHotels",
         "parameters": [
           {
@@ -2465,6 +2531,74 @@
           }
         },
         "summary": "Busca Text Search de hospedagens",
+        "tags": [
+          "Places - App",
+          "Places - App"
+        ]
+      }
+    },
+    "/places/manual": {
+      "post": {
+        "description": "Caminho temporário quando a consulta Premium da Foursquare falha. Grava nome, endereço e coordenadas se informadas. Não chama Google. A resposta segue o envelope { success, data, timestamp }.",
+        "operationId": "PlacesController_createManualPlace",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualPlaceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PlaceDetailsDto"
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Salvar um lugar manual local",
         "tags": [
           "Places - App",
           "Places - App"
@@ -2616,6 +2750,74 @@
         "tags": [
           "Places - App",
           "Itinerary - App"
+        ]
+      }
+    },
+    "/admin/places/manual": {
+      "post": {
+        "description": "Mesmo contrato de POST /places/manual para o painel. Nome obrigatório; endereço e coordenadas são opcionais.",
+        "operationId": "PlacesController_createManualPlaceAdmin",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualPlaceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PlaceDetailsDto"
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Salvar um lugar manual local (Admin)",
+        "tags": [
+          "Places - App",
+          "Admin - Places"
         ]
       }
     },
@@ -16539,7 +16741,7 @@
     },
     "/home/trip": {
       "get": {
-        "description": "Bearer. Retorna a próxima viagem com premiumUnlockedAt (paga) ainda vigente/futura: destinos, datas, estrutura de dias e dicas (máx. 3 por destino). `trip: null` → app mostra Home de descoberta. Envelope { success, data, timestamp }.",
+        "description": "Bearer. Retorna a próxima viagem vigente/futura do dono ou do convidado aceito, inclusive antes do pagamento. `premiumUnlocked` indica se o roteiro completo foi liberado. `trip: null` → app mostra Home de descoberta. Envelope { success, data, timestamp }.",
         "operationId": "HomeController_getTripHome",
         "parameters": [],
         "responses": {
@@ -16588,7 +16790,7 @@
             "bearer": []
           }
         ],
-        "summary": "Home CRM da próxima viagem paga",
+        "summary": "Home CRM da próxima viagem",
         "tags": [
           "Home - Public",
           "Home - App"
@@ -19004,7 +19206,7 @@
         "properties": {
           "provider": {
             "type": "string",
-            "example": "GOOGLE"
+            "example": "FOURSQUARE"
           },
           "providerPlaceId": {
             "type": "string",
@@ -19222,6 +19424,30 @@
           "items"
         ]
       },
+      "ManualPlaceDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Coliseu"
+          },
+          "address": {
+            "type": "string",
+            "example": "Piazza del Colosseo, 1, Roma"
+          },
+          "latitude": {
+            "type": "number",
+            "example": 41.8902
+          },
+          "longitude": {
+            "type": "number",
+            "example": 12.4922
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
       "PlacePhotoAuthorAttributionDto": {
         "type": "object",
         "properties": {
@@ -19422,12 +19648,26 @@
         "type": "object",
         "properties": {
           "providerPlaceId": {
-            "type": "string"
+            "type": "string",
+            "description": "Id do provedor ou id manual local. Pode ser omitido quando o lugar é salvo só com nome, endereço e coordenadas."
+          },
+          "name": {
+            "type": "string",
+            "example": "Coliseu"
+          },
+          "address": {
+            "type": "string",
+            "example": "Piazza del Colosseo, 1, Roma"
+          },
+          "latitude": {
+            "type": "number",
+            "example": 41.8902
+          },
+          "longitude": {
+            "type": "number",
+            "example": 12.4922
           }
-        },
-        "required": [
-          "providerPlaceId"
-        ]
+        }
       },
       "UpdateTripDayDto": {
         "type": "object",
@@ -25475,7 +25715,7 @@
           "premiumUnlocked": {
             "type": "boolean",
             "example": true,
-            "description": "Always true for this endpoint (premiumUnlockedAt set)."
+            "description": "True when premiumUnlockedAt is set. Claimed unpaid trips stay listed."
           },
           "status": {
             "type": "string",

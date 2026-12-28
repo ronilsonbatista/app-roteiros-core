@@ -5,7 +5,10 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlacesService } from '../places/places.service';
-import { placeProviderForId } from '../places/place-provider.util';
+import {
+  PLACE_PROVIDER_MANUAL,
+  placeProviderForId,
+} from '../places/place-provider.util';
 import { CreateTripDto } from './dto/create-trip.dto';
 import { UpdateTripDto } from './dto/update-trip.dto';
 import { UpsertAccommodationDto } from './dto/upsert-accommodation.dto';
@@ -316,12 +319,29 @@ export class TripsService {
           if (details.formattedAddress && !address) {
             address = details.formattedAddress;
           }
+        } else if (dto.name) {
+          const manual = this.placesService.manualPlaceFromKnownFields({
+            name: dto.name,
+            address,
+            latitude,
+            longitude,
+          });
+          validatedPlaceId = manual.providerPlaceId || null;
         } else {
           validatedPlaceId = null;
         }
       } catch {
-        // Strip fake / non-existent place ID
-        validatedPlaceId = null;
+        if (dto.name) {
+          const manual = this.placesService.manualPlaceFromKnownFields({
+            name: dto.name,
+            address,
+            latitude,
+            longitude,
+          });
+          validatedPlaceId = manual.providerPlaceId || null;
+        } else {
+          validatedPlaceId = null;
+        }
       }
     }
 
@@ -358,6 +378,16 @@ export class TripsService {
           // Keep the typed address when geocoding is unavailable.
         }
       }
+    }
+
+    if (!validatedPlaceId && dto.name) {
+      const manual = this.placesService.manualPlaceFromKnownFields({
+        name: dto.name,
+        address,
+        latitude,
+        longitude,
+      });
+      validatedPlaceId = manual.providerPlaceId || null;
     }
 
     const accommodation = await this.prisma.tripAccommodation.upsert({

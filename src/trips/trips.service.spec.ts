@@ -45,6 +45,10 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
         longitude: 12.4922,
       }),
       searchPlaces: jest.fn().mockResolvedValue([]),
+      manualPlaceFromKnownFields: jest.fn((input: { name: string }) => ({
+        providerPlaceId: `manual:${input.name}`,
+        name: input.name,
+      })),
     };
 
     const module: TestingModule = await Test.createTestingModule({

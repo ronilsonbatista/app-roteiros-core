@@ -170,6 +170,84 @@ describe('FoursquarePlacesProvider', () => {
     expect(http.get).not.toHaveBeenCalled();
   });
 
+  it('busca e details caem para campos Pro quando Premium volta 429', async () => {
+    process.env.FOURSQUARE_API_KEY = 'test-key';
+    const premiumError = {
+      response: {
+        status: 429,
+        data: { message: 'Your account has no API credits remaining.' },
+      },
+    };
+    http.get.mockImplementation((url: string, config: { params?: { fields?: string } }) => {
+      if (String(url).includes('/autocomplete')) {
+        return of({ data: { results: [] } });
+      }
+      if (String(config?.params?.fields || '').includes('rating')) {
+        return throwError(() => premiumError);
+      }
+      if (String(url).includes('/places/search')) {
+        return of({
+          data: {
+            results: [
+              {
+                fsq_place_id: 'fsq-coliseu',
+                name: 'Coliseu',
+                latitude: 41.89,
+                longitude: 12.49,
+                location: { formatted_address: 'Piazza del Colosseo, Roma' },
+              },
+            ],
+          },
+        });
+      }
+      return of({
+        data: {
+          fsq_place_id: 'fsq-coliseu',
+          name: 'Coliseu',
+          latitude: 41.89,
+          longitude: 12.49,
+          location: { formatted_address: 'Piazza del Colosseo, Roma' },
+        },
+      });
+    });
+
+    const hits = await make().searchPlaces('Coliseu em Roma');
+    expect(hits[0]).toEqual(
+      expect.objectContaining({
+        providerPlaceId: 'fsq-coliseu',
+        name: 'Coliseu',
+        latitude: 41.89,
+        longitude: 12.49,
+      }),
+    );
+    expect(hits[0].rating).toBeUndefined();
+
+    const details = await make().getPlaceDetails('fsq-coliseu');
+    expect(details).toEqual(
+      expect.objectContaining({
+        name: 'Coliseu',
+        formattedAddress: 'Piazza del Colosseo, Roma',
+        latitude: 41.89,
+      }),
+    );
+    expect(details?.rating).toBeUndefined();
+    expect(details?.photos ?? []).toEqual([]);
+
+    const fieldSets = http.get.mock.calls
+      .map((call) => call[1]?.params?.fields)
+      .filter(Boolean);
+    expect(fieldSets.some((fields: string) => fields.includes('rating'))).toBe(
+      true,
+    );
+    expect(
+      fieldSets.some(
+        (fields: string) =>
+          fields.includes('fsq_place_id') && !fields.includes('rating'),
+      ),
+    ).toBe(true);
+    expect(JSON.stringify(http.get.mock.calls)).not.toContain('googleapis');
+  });
+
   it('erro do provedor vira 502 sem vazar a chave', async () => {
     process.env.FOURSQUARE_API_KEY = 'secret-key-123';
     http.get.mockReturnValue(

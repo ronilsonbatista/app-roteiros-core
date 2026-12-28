@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Patch,
+  Post,
   Query,
   Param,
   Body,
@@ -22,6 +23,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '@prisma/client';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { EnrichPlaceDto } from './dto/enrich-place.dto';
+import { ManualPlaceDto } from './dto/manual-place.dto';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import {
@@ -121,6 +123,20 @@ export class PlacesController {
   }
 
   @ApiTags('Places - App')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Post('places/manual')
+  @ApiOperation({
+    summary: 'Salvar um lugar manual local',
+    description:
+      'Caminho temporário quando a consulta Premium da Foursquare falha. Grava nome, endereço e coordenadas se informadas. Não chama Google. A resposta segue o envelope { success, data, timestamp }.',
+  })
+  @ApiResponse({ status: 201, type: PlaceDetailsDto })
+  createManualPlace(@Body() dto: ManualPlaceDto) {
+    return this.placesService.createManualPlace(dto);
+  }
+
+  @ApiTags('Places - App')
   @Get('places/:providerPlaceId')
   @ApiOperation({
     summary: 'Obter detalhes verificados de um lugar específico',
@@ -149,11 +165,22 @@ export class PlacesController {
     @Param('id') id: string,
     @Body() dto: EnrichPlaceDto,
   ) {
-    return this.placesService.enrichItineraryItem(
-      user.userId,
-      id,
-      dto.providerPlaceId,
-    );
+    return this.placesService.enrichItineraryItem(user.userId, id, dto);
+  }
+
+  @ApiTags('Admin - Places')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  @Post('admin/places/manual')
+  @ApiOperation({
+    summary: 'Salvar um lugar manual local (Admin)',
+    description:
+      'Mesmo contrato de POST /places/manual para o painel. Nome obrigatório; endereço e coordenadas são opcionais.',
+  })
+  @ApiResponse({ status: 201, type: PlaceDetailsDto })
+  createManualPlaceAdmin(@Body() dto: ManualPlaceDto) {
+    return this.placesService.createManualPlace(dto);
   }
 
   @ApiTags('Admin - Places')
@@ -165,7 +192,7 @@ export class PlacesController {
     summary: 'Enriquecer BaseAttraction com dados reais (Admin)',
   })
   enrichBaseAttraction(@Param('id') id: string, @Body() dto: EnrichPlaceDto) {
-    return this.placesService.enrichBaseAttraction(id, dto.providerPlaceId);
+    return this.placesService.enrichBaseAttraction(id, dto);
   }
 
   @ApiTags('Admin - Places')
@@ -177,7 +204,7 @@ export class PlacesController {
     summary: 'Enriquecer BaseRestaurant com dados reais (Admin)',
   })
   enrichBaseRestaurant(@Param('id') id: string, @Body() dto: EnrichPlaceDto) {
-    return this.placesService.enrichBaseRestaurant(id, dto.providerPlaceId);
+    return this.placesService.enrichBaseRestaurant(id, dto);
   }
 
   @ApiTags('Admin - Places')
@@ -190,6 +217,6 @@ export class PlacesController {
     @Param('id') id: string,
     @Body() dto: EnrichPlaceDto,
   ) {
-    return this.placesService.enrichItineraryItemAdmin(id, dto.providerPlaceId);
+    return this.placesService.enrichItineraryItemAdmin(id, dto);
   }
 }
