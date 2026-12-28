@@ -14,7 +14,10 @@ import {
   recalculateDayTimeLabels,
 } from '../trips/itinerary-schedule.util';
 import { priceLevelToDisplay } from '../places/providers/places-provider.interface';
-import { placeProviderForId } from '../places/place-provider.util';
+import {
+  PLACE_PROVIDER_MANUAL,
+  placeProviderForId,
+} from '../places/place-provider.util';
 import { toPrismaDateTime } from '../common/datetime/prisma-datetime';
 
 @Injectable()
@@ -109,13 +112,33 @@ export class TripDaysService {
           if (details.googleMapsUri && !googleMapsLink) {
             googleMapsLink = details.googleMapsUri;
           }
+        } else if (dto.title) {
+          const manual = this.placesService.manualPlaceFromKnownFields({
+            name: dto.title,
+            address: location,
+            latitude,
+            longitude,
+          });
+          providerPlaceId = manual.providerPlaceId || null;
+          placeProvider = PLACE_PROVIDER_MANUAL;
         } else {
           providerPlaceId = null;
           placeProvider = null;
         }
       } catch {
-        providerPlaceId = null;
-        placeProvider = null;
+        if (dto.title) {
+          const manual = this.placesService.manualPlaceFromKnownFields({
+            name: dto.title,
+            address: location,
+            latitude,
+            longitude,
+          });
+          providerPlaceId = manual.providerPlaceId || null;
+          placeProvider = PLACE_PROVIDER_MANUAL;
+        } else {
+          providerPlaceId = null;
+          placeProvider = null;
+        }
       }
     }
 

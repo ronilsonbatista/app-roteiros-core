@@ -5,7 +5,10 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlacesService } from '../places/places.service';
-import { placeProviderForId } from '../places/place-provider.util';
+import {
+  PLACE_PROVIDER_MANUAL,
+  placeProviderForId,
+} from '../places/place-provider.util';
 import { CreateTripDto } from '../trips/dto/create-trip.dto';
 import { UpdateTripDto } from '../trips/dto/update-trip.dto';
 import { CreateTripDayDto } from '../trip-days/dto/create-trip-day.dto';
@@ -298,13 +301,33 @@ export class AdminTripsService {
           if (details.googleMapsUri && !googleMapsLink) {
             googleMapsLink = details.googleMapsUri;
           }
+        } else if (dto.title) {
+          const manual = this.placesService.manualPlaceFromKnownFields({
+            name: dto.title,
+            address: location,
+            latitude,
+            longitude,
+          });
+          providerPlaceId = manual.providerPlaceId || null;
+          placeProvider = PLACE_PROVIDER_MANUAL;
         } else {
           providerPlaceId = null;
           placeProvider = null;
         }
       } catch {
-        providerPlaceId = null;
-        placeProvider = null;
+        if (dto.title) {
+          const manual = this.placesService.manualPlaceFromKnownFields({
+            name: dto.title,
+            address: location,
+            latitude,
+            longitude,
+          });
+          providerPlaceId = manual.providerPlaceId || null;
+          placeProvider = PLACE_PROVIDER_MANUAL;
+        } else {
+          providerPlaceId = null;
+          placeProvider = null;
+        }
       }
     }
 

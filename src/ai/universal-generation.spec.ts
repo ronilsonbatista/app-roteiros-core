@@ -100,6 +100,10 @@ describe('Phase 4 Universal Generation (Universalidade & Multi-Destinos)', () =>
         });
       }),
       searchPlaces: jest.fn().mockResolvedValue([]),
+      manualPlaceFromKnownFields: jest.fn((input: { name: string }) => ({
+        providerPlaceId: `manual:${input.name}`,
+        name: input.name,
+      })),
     };
 
     const module: TestingModule = await Test.createTestingModule({

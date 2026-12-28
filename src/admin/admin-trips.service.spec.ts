@@ -23,6 +23,10 @@ describe('AdminTripsService', () => {
 
   const placesService = {
     getPlaceDetails: jest.fn(),
+    manualPlaceFromKnownFields: jest.fn((input: { name: string }) => ({
+      providerPlaceId: `manual:${input.name}`,
+      name: input.name,
+    })),
   };
 
   const service = new AdminTripsService(
@@ -100,7 +104,7 @@ describe('AdminTripsService', () => {
       expect(result.timeLabel).toBe('09:00 - 11:00');
     });
 
-    it('clears providerPlaceId/placeProvider when PlacesService returns null or throws, and still recalculates schedule', async () => {
+    it('keeps a manual local place when PlacesService returns null or throws, and still recalculates schedule', async () => {
       prisma.tripDay.findUnique.mockResolvedValue({ id: 'day-1', tripId: 't-1' });
       placesService.getPlaceDetails.mockRejectedValue(new Error('not found'));
       prisma.itineraryItem.create.mockImplementation(({ data }) =>
@@ -118,14 +122,14 @@ describe('AdminTripsService', () => {
 
       expect(prisma.itineraryItem.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
-          providerPlaceId: null,
-          placeProvider: null,
+          providerPlaceId: 'manual:Passeio Livre',
+          placeProvider: 'MANUAL',
           tripDayId: 'day-1',
         }),
       });
       expect(transitSpy).toHaveBeenCalledWith('day-1', prisma);
       expect(timeLabelsSpy).toHaveBeenCalledWith('day-1', prisma);
-      expect(result.providerPlaceId).toBeNull();
+      expect(result.providerPlaceId).toBe('manual:Passeio Livre');
     });
   });
 

@@ -35,7 +35,7 @@ const LODGING_CATEGORY_IDS = [
   '56aa371be4b08b9a8d5734e1', // Vacation Rental
 ].join(',');
 
-const SEARCH_FIELDS = [
+const SEARCH_PRO_FIELDS = [
   'fsq_place_id',
   'name',
   'location',
@@ -44,10 +44,11 @@ const SEARCH_FIELDS = [
   'categories',
   'website',
   'tel',
-  'rating',
-  'price',
-  'stats',
 ].join(',');
+
+const SEARCH_FIELDS = [SEARCH_PRO_FIELDS, 'rating', 'price', 'stats'].join(',');
+
+const DETAILS_PRO_FIELDS = SEARCH_PRO_FIELDS;
 
 const DETAILS_FIELDS = [
   SEARCH_FIELDS,
@@ -106,6 +107,44 @@ export class FoursquarePlacesProvider implements PlacesProvider {
       'Falha ao buscar lugares no provedor externo',
       HttpStatus.BAD_GATEWAY,
     );
+  }
+
+  /** Premium fields (rating, price, hours, photos) fail with 429 when credits are gone. */
+  private isPremiumUnavailable(error: any): boolean {
+    const status = Number(error?.response?.status);
+    if (status === 402 || status === 429) return true;
+    if (status !== 403) return false;
+    const message = String(
+      error?.response?.data?.message || error?.message || '',
+    );
+    return /credit|premium|billing/i.test(message);
+  }
+
+  private async getWithPremiumFallback(
+    url: string,
+    params: Record<string, string | number>,
+    premiumFields: string,
+    proFields: string,
+  ) {
+    try {
+      return await firstValueFrom(
+        this.httpService.get(url, {
+          headers: this.headers(),
+          params: { ...params, fields: premiumFields },
+        }),
+      );
+    } catch (error) {
+      if (!this.isPremiumUnavailable(error)) throw error;
+      this.logger.warn(
+        'Foursquare premium fields unavailable; retrying with Pro fields',
+      );
+      return firstValueFrom(
+        this.httpService.get(url, {
+          headers: this.headers(),
+          params: { ...params, fields: proFields },
+        }),
+      );
+    }
   }
 
   async searchPlaces(
@@ -234,14 +273,11 @@ export class FoursquarePlacesProvider implements PlacesProvider {
     }
 
     try {
-      const response = await firstValueFrom(
-        this.httpService.get(
-          `${API_BASE}/places/${encodeURIComponent(id)}`,
-          {
-            headers: this.headers(),
-            params: { fields: DETAILS_FIELDS, tel_format: 'E164' },
-          },
-        ),
+      const response = await this.getWithPremiumFallback(
+        `${API_BASE}/places/${encodeURIComponent(id)}`,
+        { tel_format: 'E164' },
+        DETAILS_FIELDS,
+        DETAILS_PRO_FIELDS,
       );
       const place = response.data;
       if (!place?.fsq_place_id && !place?.name) return null;
@@ -286,7 +322,6 @@ export class FoursquarePlacesProvider implements PlacesProvider {
   ): Promise<PlaceSearchResult[]> {
     const params: Record<string, string | number> = {
       query,
-      fields: SEARCH_FIELDS,
       limit: 10,
     };
     if (opts?.includedType === 'lodging') {
@@ -301,11 +336,11 @@ export class FoursquarePlacesProvider implements PlacesProvider {
     }
 
     try {
-      const response = await firstValueFrom(
-        this.httpService.get(`${API_BASE}/places/search`, {
-          headers: this.headers(),
-          params,
-        }),
+      const response = await this.getWithPremiumFallback(
+        `${API_BASE}/places/search`,
+        params,
+        SEARCH_FIELDS,
+        SEARCH_PRO_FIELDS,
       );
       return this.mapSearchResults(response.data?.results || []);
     } catch (error: any) {
@@ -324,11 +359,11 @@ export class FoursquarePlacesProvider implements PlacesProvider {
       delete retryParams.near;
       retryParams.ll = `${anchor.latitude},${anchor.longitude}`;
       retryParams.radius = 50000;
-      const retry = await firstValueFrom(
-        this.httpService.get(`${API_BASE}/places/search`, {
-          headers: this.headers(),
-          params: retryParams,
-        }),
+      const retry = await this.getWithPremiumFallback(
+        `${API_BASE}/places/search`,
+        retryParams,
+        SEARCH_FIELDS,
+        SEARCH_PRO_FIELDS,
       );
       return this.mapSearchResults(retry.data?.results || []);
     }
