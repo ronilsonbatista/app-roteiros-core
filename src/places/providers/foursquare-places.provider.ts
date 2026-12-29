@@ -75,10 +75,37 @@ export class FoursquarePlacesProvider implements PlacesProvider {
     };
   }
 
-  private providerFailure(action: string): never {
+  private providerFailure(action: string, error?: any): never {
+    const status = Number(error?.response?.status || error?.status || 0);
+    const hint = String(
+      error?.response?.data?.message ||
+        error?.response?.data?.error ||
+        error?.message ||
+        '',
+    ).toLowerCase();
+    const noCredit =
+      status === 402 ||
+      status === 429 ||
+      /credit|billing|quota|payment|insufficient|exceeded/.test(hint);
+
     this.logger.error(`Foursquare ${action} failed`);
+    if (noCredit) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+          code: 'PLACES_PROVIDER_NO_CREDIT',
+          message:
+            'A busca de lugares está indisponível porque o provedor está sem crédito.',
+        },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
     throw new HttpException(
-      'Falha ao buscar lugares no provedor externo',
+      {
+        statusCode: HttpStatus.BAD_GATEWAY,
+        code: 'PLACES_PROVIDER_UNAVAILABLE',
+        message: 'A busca de lugares está indisponível no provedor externo.',
+      },
       HttpStatus.BAD_GATEWAY,
     );
   }
@@ -118,7 +145,7 @@ export class FoursquarePlacesProvider implements PlacesProvider {
       return merged;
     } catch (error) {
       if (error instanceof HttpException) throw error;
-      this.providerFailure('search');
+      this.providerFailure('search', error);
     }
   }
 
@@ -151,7 +178,7 @@ export class FoursquarePlacesProvider implements PlacesProvider {
       return this.mapGeoAutocomplete(response.data?.results || []);
     } catch (error) {
       if (error instanceof HttpException) throw error;
-      this.providerFailure('autocomplete');
+      this.providerFailure('autocomplete', error);
     }
   }
 
@@ -194,7 +221,7 @@ export class FoursquarePlacesProvider implements PlacesProvider {
       }));
     } catch (error) {
       if (error instanceof HttpException) throw error;
-      this.providerFailure('hotel autocomplete');
+      this.providerFailure('hotel autocomplete', error);
     }
   }
 
@@ -233,7 +260,7 @@ export class FoursquarePlacesProvider implements PlacesProvider {
     } catch (error: any) {
       if (error instanceof HttpException) throw error;
       if (error?.response?.status === 404) return null;
-      this.providerFailure('details');
+      this.providerFailure('details', error);
     }
   }
 

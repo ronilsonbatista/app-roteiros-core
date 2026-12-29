@@ -45,6 +45,8 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
         longitude: 12.4922,
       }),
       searchPlaces: jest.fn().mockResolvedValue([]),
+      geocodeSavedPlace: jest.fn().mockResolvedValue(null),
+      alignSavedPlace: jest.fn().mockResolvedValue({ changed: false }),
       manualPlaceFromKnownFields: jest.fn((input: { name: string }) => ({
         providerPlaceId: `manual:${input.name}`,
         name: input.name,
@@ -580,15 +582,13 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
         userId: 'owner_user',
         destination: 'Roma',
       });
-      placesServiceMock.searchPlaces.mockResolvedValue([
-        {
-          providerPlaceId: 'manual-place',
-          name: 'Via Nazionale',
-          formattedAddress: 'Via Nazionale, 22, Roma',
-          latitude: 41.901,
-          longitude: 12.494,
-        },
-      ]);
+      placesServiceMock.geocodeSavedPlace.mockResolvedValue({
+        providerPlaceId: 'manual-place',
+        name: 'Via Nazionale',
+        formattedAddress: 'Via Nazionale, 22, Roma',
+        latitude: 41.901,
+        longitude: 12.494,
+      });
       mockPrismaService.tripAccommodation.upsert.mockResolvedValue({
         id: 'acc_manual',
         latitude: 41.901,
@@ -607,7 +607,7 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
         },
       );
 
-      expect(placesServiceMock.searchPlaces).toHaveBeenCalled();
+      expect(placesServiceMock.geocodeSavedPlace).toHaveBeenCalled();
       expect(mockPrismaService.tripAccommodation.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           create: expect.objectContaining({

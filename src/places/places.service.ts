@@ -14,6 +14,16 @@ import {
 } from './providers/places-provider.interface';
 import { PlacePhotoService } from './photos/place-photo.service';
 import { isFoodCategory } from './photos/place-photo-match';
+import { GeocodeService } from './geocode.service';
+import {
+  INCOMPLETE_MEAL_DESCRIPTION,
+  descriptionBelongsToTitle,
+  isGenericMealTitle,
+  pinDisagreesWithPlace,
+  savedPlaceNamesAgree,
+  savedPlaceQuery,
+} from './saved-place-align.util';
+import { readCoord } from '../itinerary/place-anchor.util';
 import { isTripLocked } from '../trips/trips.util';
 import {
   PLACE_PROVIDER_MANUAL,
@@ -52,6 +62,7 @@ export class PlacesService {
     private readonly prisma: PrismaService,
     private readonly placesProvider: FoursquarePlacesProvider,
     @Optional() private readonly placePhotos?: PlacePhotoService,
+    @Optional() private readonly geocoder?: GeocodeService,
   ) {}
 
   async searchPlaces(
@@ -222,16 +233,203 @@ export class PlacesService {
       return this.withFreePhoto(manual);
     }
     if (isGooglePlaceId(id)) {
-      const matched = await this.resolveSavedGooglePlace(id);
-      if (!matched)
+      try {
+        const matched = await this.resolveSavedGooglePlace(id);
+        if (matched) return this.withFreePhoto(matched);
+      } catch {
+        // A busca Foursquare pode estar sem crédito. O lugar salvo ainda
+        // precisa devolver nome, coordenada e foto livre.
+      }
+      const saved = await this.detailsFromSavedContext(id);
+      if (!saved)
         throw new NotFoundException('Local não encontrado no provedor.');
-      return this.withFreePhoto(matched);
+      return this.withFreePhoto(saved);
     }
 
-    const details = await this.placesProvider.getPlaceDetails(id);
-    if (!details)
-      throw new NotFoundException('Local não encontrado no provedor.');
-    return this.withFreePhoto(details);
+    try {
+      const details = await this.placesProvider.getPlaceDetails(id);
+      if (details) return this.withFreePhoto(details);
+    } catch (error) {
+      const saved = await this.detailsFromSavedContext(id);
+      if (saved) return this.withFreePhoto(saved);
+      throw error;
+    }
+    const saved = await this.detailsFromSavedContext(id);
+    if (saved) return this.withFreePhoto(saved);
+    throw new NotFoundException('Local não encontrado no provedor.');
+  }
+
+  /**
+   * Geocodifica um endereço já salvo. Tenta a busca Pro e, se ela falhar,
+   * usa o geocodificador de endereço. Não inventa coordenada.
+   */
+  async geocodeSavedPlace(
+    query: string,
+    bias?: PlacesLocationBias,
+    opts?: { requireNameMatch?: boolean },
+  ): Promise<{
+    name: string;
+    formattedAddress?: string;
+    latitude: number;
+    longitude: number;
+    providerPlaceId?: string;
+  } | null> {
+    const q = String(query || '').trim();
+    if (q.length < 3) return null;
+    const requireNameMatch = opts?.requireNameMatch !== false;
+
+    try {
+      const hits = await this.placesProvider.searchPlaces(q, {
+        locationBias: bias,
+      });
+      const hit = (hits || []).find((place) => {
+        if (place?.latitude == null || place?.longitude == null) return false;
+        if (!requireNameMatch) return true;
+        return (
+          savedPlaceNamesAgree(q, place.name) ||
+          savedPlaceNamesAgree(q, place.formattedAddress) ||
+          !place.name
+        );
+      });
+      if (hit?.latitude != null && hit?.longitude != null) {
+        return {
+          name: hit.name,
+          formattedAddress: hit.formattedAddress,
+          latitude: Number(hit.latitude),
+          longitude: Number(hit.longitude),
+          providerPlaceId: hit.providerPlaceId,
+        };
+      }
+    } catch {
+      // Busca sem crédito: o endereço salvo ainda pode ser geocodificado.
+    }
+
+    const geo = await this.geocoder?.geocode(q);
+    if (!geo) return null;
+    return {
+      name: geo.name,
+      formattedAddress: geo.formattedAddress,
+      latitude: geo.latitude,
+      longitude: geo.longitude,
+    };
+  }
+
+  async alignSavedPlace(input: {
+    title?: string | null;
+    location?: string | null;
+    description?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    destination?: string | null;
+    providerPlaceId?: string | null;
+    category?: string | null;
+  }): Promise<{
+    location: string | null;
+    description: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    providerPlaceId: string | null;
+    changed: boolean;
+  }> {
+    const title = String(input.title || '').trim();
+    let location = input.location ?? null;
+    let description = input.description ?? null;
+    let latitude = input.latitude ?? null;
+    let longitude = input.longitude ?? null;
+    let providerPlaceId = input.providerPlaceId ?? null;
+    let changed = false;
+
+    if (isGenericMealTitle(title) && !String(description || '').trim()) {
+      description = INCOMPLETE_MEAL_DESCRIPTION;
+      changed = true;
+    } else if (
+      description &&
+      title &&
+      !isGenericMealTitle(title) &&
+      !descriptionBelongsToTitle(title, description) &&
+      location &&
+      !savedPlaceNamesAgree(title, location)
+    ) {
+      description = null;
+      changed = true;
+    }
+
+    const query = savedPlaceQuery({
+      title,
+      location,
+      destination: input.destination,
+    });
+    const current = readCoord(latitude, longitude);
+    const namesDisagree =
+      Boolean(title) &&
+      Boolean(location) &&
+      !isGenericMealTitle(title) &&
+      !savedPlaceNamesAgree(title, location);
+    const needsLookup = !current || namesDisagree || isManualPlaceId(providerPlaceId);
+
+    if (needsLookup && query.length >= 3) {
+      const hit = await this.geocodeSavedPlace(query, undefined, {
+        requireNameMatch: true,
+      });
+      const resolved = hit ? readCoord(hit.latitude, hit.longitude) : null;
+      const hitAgrees =
+        Boolean(hit) &&
+        (savedPlaceNamesAgree(query, hit?.name) ||
+          savedPlaceNamesAgree(query, hit?.formattedAddress) ||
+          savedPlaceNamesAgree(title, hit?.name) ||
+          savedPlaceNamesAgree(location, hit?.formattedAddress));
+      if (resolved && hitAgrees && pinDisagreesWithPlace(current, resolved)) {
+        latitude = resolved.latitude;
+        longitude = resolved.longitude;
+        if (hit?.formattedAddress && (namesDisagree || !location)) {
+          location = hit.formattedAddress;
+        }
+        if (namesDisagree && providerPlaceId && !isManualPlaceId(providerPlaceId)) {
+          providerPlaceId = hit?.providerPlaceId || null;
+        }
+        changed = true;
+      } else if (!current && resolved && hitAgrees) {
+        latitude = resolved.latitude;
+        longitude = resolved.longitude;
+        if (!location && hit?.formattedAddress) location = hit.formattedAddress;
+        changed = true;
+      }
+    }
+
+    return {
+      location,
+      description,
+      latitude,
+      longitude,
+      providerPlaceId,
+      changed,
+    };
+  }
+
+  private async detailsFromSavedContext(
+    providerPlaceId: string,
+  ): Promise<PlaceDetails | null> {
+    const saved = await this.findSavedPlaceContext(providerPlaceId);
+    if (!saved?.name) return null;
+    let latitude = saved.latitude ?? undefined;
+    let longitude = saved.longitude ?? undefined;
+    if (latitude == null || longitude == null) {
+      const hit = await this.geocodeSavedPlace(
+        [saved.name, saved.address].filter(Boolean).join(', '),
+      );
+      latitude = hit?.latitude;
+      longitude = hit?.longitude;
+    }
+    return {
+      providerPlaceId,
+      name: saved.name,
+      formattedAddress: saved.address || undefined,
+      latitude,
+      longitude,
+      googleMapsUri: googleMapsSearchUri(saved.name, latitude, longitude),
+      types: [],
+      photos: [],
+    };
   }
 
   /** Foto livre só com nome e coordenada. Sem casamento, a lista fica vazia. */
@@ -315,7 +513,7 @@ export class PlacesService {
     };
   }
 
-  createManualPlace(dto: ManualPlaceDto): PlaceDetails {
+  async createManualPlace(dto: ManualPlaceDto): Promise<PlaceDetails> {
     const name = String(dto.name || '').trim();
     if (!name) throw new BadRequestException('Informe o nome do lugar.');
     if (
@@ -327,8 +525,14 @@ export class PlacesService {
         'Informe latitude e longitude juntas, ou omita as duas.',
       );
     }
-    const coords = readManualCoordinates(dto.latitude, dto.longitude);
+    let coords = readManualCoordinates(dto.latitude, dto.longitude);
     const address = String(dto.address || '').trim();
+    if (!coords && address) {
+      const hit = await this.geocodeSavedPlace(
+        [name, address].filter(Boolean).join(', '),
+      );
+      coords = readManualCoordinates(hit?.latitude, hit?.longitude);
+    }
     const providerPlaceId = encodeManualPlaceId({
       name,
       address: address || undefined,
@@ -394,12 +598,15 @@ export class PlacesService {
     longitude?: number | null;
   }): PlaceDetails {
     const coords = readManualCoordinates(input.latitude, input.longitude);
-    return this.createManualPlace({
-      name: input.name,
-      address: input.address || undefined,
+    const name = String(input.name || '').trim();
+    const address = String(input.address || '').trim();
+    const providerPlaceId = encodeManualPlaceId({
+      name,
+      address: address || undefined,
       latitude: coords?.latitude,
       longitude: coords?.longitude,
     });
+    return this.manualPlaceDetails(providerPlaceId)!;
   }
 
   /**

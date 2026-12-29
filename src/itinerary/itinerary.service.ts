@@ -42,6 +42,11 @@ import {
   readCoord,
   resolveAnchor,
 } from './place-anchor.util';
+import {
+  isGenericMealTitle,
+  savedPlaceNamesAgree,
+} from '../places/saved-place-align.util';
+import { isFoodCategory } from '../places/photos/place-photo-match';
 
 @Injectable()
 export class ItineraryService {
@@ -102,6 +107,34 @@ export class ItineraryService {
 
   async findOne(user: any, itemId: string) {
     const item = await this.findOneWithAuth(user, itemId);
+    const aligned = await this.placesService.alignSavedPlace?.({
+      title: item.title,
+      location: item.location,
+      description: item.description,
+      latitude: item.latitude,
+      longitude: item.longitude,
+      destination: item.tripDay.trip.destination,
+      providerPlaceId: item.providerPlaceId,
+      category: item.category,
+    });
+
+    if (aligned?.changed) {
+      await this.prisma.itineraryItem.update({
+        where: { id: item.id },
+        data: {
+          location: aligned.location,
+          description: aligned.description,
+          latitude: aligned.latitude,
+          longitude: aligned.longitude,
+          providerPlaceId: aligned.providerPlaceId,
+        },
+      });
+      item.location = aligned.location;
+      item.description = aligned.description;
+      item.latitude = aligned.latitude;
+      item.longitude = aligned.longitude;
+      item.providerPlaceId = aligned.providerPlaceId;
+    }
 
     let verifiedDetails: any = null;
     if (item.providerPlaceId) {
@@ -109,37 +142,95 @@ export class ItineraryService {
         const details = await this.placesService.getPlaceDetails(
           item.providerPlaceId,
         );
-        if (details) {
-          verifiedDetails = {
-            name: details.name,
-            formattedAddress: details.formattedAddress,
-            rating: details.rating,
-            userRatingsTotal: details.userRatingsTotal,
-            googleMapsUri: details.googleMapsUri,
-            websiteUri: details.websiteUri,
-            internationalPhoneNumber: details.internationalPhoneNumber,
-            priceLevel: details.priceLevel,
-            priceLevelDisplay: details.priceLevelDisplay,
-            types: details.types,
-            primaryType: details.primaryType,
-            primaryTypeDisplayName: details.primaryTypeDisplayName,
-            openingHoursText: details.openingHoursText,
-            weekdayDescriptions: details.weekdayDescriptions,
-            editorialSummary: details.editorialSummary,
-            photos: details.photos,
-            reviews: details.reviews,
-            latitude: details.latitude,
-            longitude: details.longitude,
-          };
+        const detailsMatchSavedPlace =
+          !details?.name ||
+          isGenericMealTitle(item.title) ||
+          savedPlaceNamesAgree(item.title, details.name) ||
+          savedPlaceNamesAgree(item.location, details.formattedAddress);
+        if (details && detailsMatchSavedPlace) {
+          verifiedDetails = this.toVerifiedDetails(details);
         }
       } catch {
         verifiedDetails = null;
       }
     }
 
+    if (!verifiedDetails) {
+      verifiedDetails = this.toVerifiedDetails({
+        name: item.title,
+        formattedAddress: item.location,
+        latitude: item.latitude,
+        longitude: item.longitude,
+        googleMapsUri: item.googleMapsLink,
+        editorialSummary: item.description,
+        photos: [],
+      });
+    }
+
+    const photoName = isGenericMealTitle(item.title)
+      ? item.location || item.title
+      : item.title;
+    if (
+      !isFoodCategory(item.category) &&
+      !(verifiedDetails.photos || []).some((photo: { photoUri?: string }) => photo?.photoUri)
+    ) {
+      const photo = await this.placesService.resolveFreePhoto?.({
+        name: photoName,
+        latitude: verifiedDetails.latitude ?? item.latitude,
+        longitude: verifiedDetails.longitude ?? item.longitude,
+        providerPlaceId: item.providerPlaceId,
+        address: item.location,
+      });
+      if (photo) verifiedDetails.photos = [photo];
+    }
+
     return {
       ...item,
       verifiedDetails,
+    };
+  }
+
+  private toVerifiedDetails(details: {
+    name?: string | null;
+    formattedAddress?: string | null;
+    rating?: number | null;
+    userRatingsTotal?: number | null;
+    googleMapsUri?: string | null;
+    websiteUri?: string | null;
+    internationalPhoneNumber?: string | null;
+    priceLevel?: unknown;
+    priceLevelDisplay?: string | null;
+    types?: string[] | null;
+    primaryType?: string | null;
+    primaryTypeDisplayName?: string | null;
+    openingHoursText?: string | null;
+    weekdayDescriptions?: string[] | null;
+    editorialSummary?: string | null;
+    photos?: unknown;
+    reviews?: unknown;
+    latitude?: number | null;
+    longitude?: number | null;
+  }) {
+    return {
+      name: details.name,
+      formattedAddress: details.formattedAddress,
+      rating: details.rating,
+      userRatingsTotal: details.userRatingsTotal,
+      googleMapsUri: details.googleMapsUri,
+      websiteUri: details.websiteUri,
+      internationalPhoneNumber: details.internationalPhoneNumber,
+      priceLevel: details.priceLevel,
+      priceLevelDisplay: details.priceLevelDisplay,
+      types: details.types,
+      primaryType: details.primaryType,
+      primaryTypeDisplayName: details.primaryTypeDisplayName,
+      openingHoursText: details.openingHoursText,
+      weekdayDescriptions: details.weekdayDescriptions,
+      editorialSummary: details.editorialSummary,
+      photos: details.photos || [],
+      reviews: details.reviews || [],
+      latitude: details.latitude,
+      longitude: details.longitude,
     };
   }
 

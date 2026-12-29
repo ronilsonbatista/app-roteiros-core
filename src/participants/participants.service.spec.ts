@@ -27,6 +27,7 @@ describe('ParticipantsService', () => {
         findUnique: jest.fn(),
         findFirst: jest.fn(),
         findMany: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
         create: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
@@ -83,6 +84,51 @@ describe('ParticipantsService', () => {
       await expect(
         service.invite('other', tripId, { email: guestEmail }),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('recusa convite quando dono e convidados já somam 8 pessoas', async () => {
+      prisma.trip.findUnique.mockResolvedValue({ id: tripId, userId: ownerId });
+      prisma.tripParticipant.findUnique.mockResolvedValue(null);
+      prisma.tripParticipant.count.mockResolvedValue(7);
+
+      await expect(
+        service.invite(ownerId, tripId, { email: guestEmail }),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: 'TRIP_CAPACITY_EXCEEDED',
+        }),
+      });
+      expect(prisma.tripParticipant.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resend', () => {
+    it('reenvia convite pendente do dono', async () => {
+      prisma.trip.findUnique.mockResolvedValue({ id: tripId, userId: ownerId });
+      prisma.tripParticipant.findUnique.mockResolvedValue({
+        id: 'p1',
+        tripId,
+        email: guestEmail,
+        accepted: false,
+      });
+
+      const result = await service.resend(ownerId, tripId, 'p1');
+      expect(result.participantId).toBe('p1');
+      expect(result.message).toMatch(/reenviado/i);
+    });
+
+    it('não reenvia convite já aceito', async () => {
+      prisma.trip.findUnique.mockResolvedValue({ id: tripId, userId: ownerId });
+      prisma.tripParticipant.findUnique.mockResolvedValue({
+        id: 'p1',
+        tripId,
+        email: guestEmail,
+        accepted: true,
+      });
+
+      await expect(service.resend(ownerId, tripId, 'p1')).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 

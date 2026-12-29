@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import { PrismaService } from '../prisma/prisma.service';
 import { FoursquarePlacesProvider } from './providers/foursquare-places.provider';
 import { PlacesService } from './places.service';
+import { PlacePhotoService } from './photos/place-photo.service';
 
 describe('PlacesService saved Google place ids', () => {
   const prisma = {
@@ -69,5 +70,42 @@ describe('PlacesService saved Google place ids', () => {
     expect(provider.getPlaceDetails).toHaveBeenCalledWith('fsq-coliseu');
     expect(details.providerPlaceId).toBe('fsq-coliseu');
     expect(prisma.itineraryItem.findFirst).toHaveBeenCalled();
+  });
+
+  it('devolve o lugar salvo e a foto livre quando a busca Foursquare falha', async () => {
+    prisma.itineraryItem.findFirst.mockResolvedValue({
+      title: "Campo de' Fiori",
+      location: "Campo de' Fiori, Roma",
+      latitude: 41.8956,
+      longitude: 12.4722,
+    });
+    provider.searchPlaces.mockRejectedValue(new Error('no credit'));
+    const photos = {
+      resolvePhoto: jest.fn().mockResolvedValue({
+        name: 'campo.jpg',
+        photoUri: 'https://core.example/campo.jpg',
+        licenseName: 'CC BY-SA 4.0',
+        authorAttributions: [{ displayName: 'Autor' }],
+      }),
+    };
+    const module = await Test.createTestingModule({
+      providers: [
+        PlacesService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: FoursquarePlacesProvider, useValue: provider },
+        { provide: PlacePhotoService, useValue: photos },
+      ],
+    }).compile();
+    const withPhotos = module.get(PlacesService);
+
+    const details = await withPhotos.getPlaceDetails('ChIJcampo');
+
+    expect(details.name).toBe("Campo de' Fiori");
+    expect(details.photos).toEqual([
+      expect.objectContaining({
+        photoUri: 'https://core.example/campo.jpg',
+        authorAttributions: [expect.objectContaining({ displayName: 'Autor' })],
+      }),
+    ]);
   });
 });

@@ -9,6 +9,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { InviteParticipantDto } from './dto/invite-participant.dto';
 import { AcceptInviteDto } from './dto/accept-invite.dto';
 import { randomUUID } from 'crypto';
+import { HttpException, HttpStatus } from '@nestjs/common';
+import { TRIP_MAX_PEOPLE, tripIsAtCapacity } from './trip-capacity';
 
 @Injectable()
 export class ParticipantsService {
@@ -42,6 +44,8 @@ export class ParticipantsService {
     });
     if (existing)
       throw new BadRequestException('E-mail já convidado para esta viagem');
+
+    await this.assertTripHasSeat(tripId, 'invite');
 
     const inviteToken = randomUUID();
 
@@ -84,6 +88,59 @@ export class ParticipantsService {
       welcomeSeenAt: participant.welcomeSeenAt,
       createdAt: participant.createdAt,
     };
+  }
+
+  /**
+   * Reenvia um convite pendente. Não cria outro participante e não aceita o convite.
+   */
+  async resend(userId: string, tripId: string, participantId: string) {
+    const trip = await this.prisma.trip.findUnique({ where: { id: tripId } });
+    if (!trip) throw new NotFoundException('Trip não encontrada');
+    if (trip.userId !== userId)
+      throw new ForbiddenException(
+        'Apenas o dono da viagem pode reenviar o convite',
+      );
+
+    const participant = await this.prisma.tripParticipant.findUnique({
+      where: { id: participantId },
+    });
+    if (!participant || participant.tripId !== tripId) {
+      throw new NotFoundException('Participante não encontrado');
+    }
+    if (participant.accepted) {
+      throw new BadRequestException('Este convite já foi aceito');
+    }
+
+    this.logger.log(
+      `[MOCK EMAIL] Convite reenviado para ${participant.email}.`,
+    );
+
+    return {
+      message: 'Convite reenviado com sucesso',
+      participantId: participant.id,
+    };
+  }
+
+  private async assertTripHasSeat(
+    tripId: string,
+    mode: 'invite' | 'accept',
+  ) {
+    const guestCount = await this.prisma.tripParticipant.count({
+      where:
+        mode === 'accept'
+          ? { tripId, accepted: true }
+          : { tripId },
+    });
+    if (!tripIsAtCapacity(guestCount)) return;
+
+    throw new HttpException(
+      {
+        statusCode: HttpStatus.CONFLICT,
+        code: 'TRIP_CAPACITY_EXCEEDED',
+        message: `O roteiro aceita no máximo ${TRIP_MAX_PEOPLE} pessoas, contando o dono e os convidados.`,
+      },
+      HttpStatus.CONFLICT,
+    );
   }
 
   async findAllByTrip(userId: string, tripId: string) {
@@ -160,6 +217,8 @@ export class ParticipantsService {
       }
       throw new BadRequestException('Este convite já foi aceito');
     }
+
+    await this.assertTripHasSeat(participant.tripId, 'accept');
 
     await this.prisma.tripParticipant.update({
       where: { id: participant.id },

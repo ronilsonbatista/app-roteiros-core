@@ -172,6 +172,32 @@ describe('FoursquarePlacesProvider', () => {
       .autocompletePlaces('Rom')
       .catch((e: HttpException) => {
         expect(JSON.stringify(e.getResponse())).not.toContain('secret-key-123');
+        expect(e.getStatus()).toBe(HttpStatus.BAD_GATEWAY);
       });
+  });
+
+  it('conta sem crédito falha com mensagem clara e sem campo Premium', async () => {
+    process.env.FOURSQUARE_API_KEY = 'secret-key-123';
+    http.get.mockReturnValue(
+      throwError(() => ({
+        response: { status: 402, data: { message: 'no credits' } },
+      })),
+    );
+
+    await make()
+      .searchPlaces('Coliseu Roma')
+      .catch((e: HttpException) => {
+        expect(e.getStatus()).toBe(HttpStatus.SERVICE_UNAVAILABLE);
+        expect(e.getResponse()).toEqual(
+          expect.objectContaining({
+            code: 'PLACES_PROVIDER_NO_CREDIT',
+            message:
+              'A busca de lugares está indisponível porque o provedor está sem crédito.',
+          }),
+        );
+        expect(JSON.stringify(e.getResponse())).not.toContain('secret-key-123');
+      });
+    const fields = http.get.mock.calls[0]?.[1]?.params?.fields || '';
+    expect(fields).not.toMatch(/rating|photos|hours|price|tips/);
   });
 });
