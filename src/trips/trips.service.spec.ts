@@ -239,6 +239,53 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
       expect(result.days[0].items[0].longitude).toBe(12.4922);
     });
 
+    it('preenche coordenada pelo endereço quando a busca de lugares falha', async () => {
+      const trip = {
+        id: 'trip_coords_geo',
+        userId: ownerUserId,
+        title: 'Roma',
+        destination: 'Roma',
+        premiumUnlockedAt: null,
+        createdFromGuestJourneys: [],
+        purchases: [],
+        participants: [],
+        accommodation: null,
+        days: [
+          {
+            id: 'd1',
+            dayNumber: 1,
+            items: [
+              {
+                id: 'item_castelo',
+                title: 'Castelo de Santo Ângelo',
+                category: 'TOURIST_ATTRACTION',
+                latitude: null,
+                longitude: null,
+                location: 'Lungotevere Castello, 50',
+                providerPlaceId: null,
+                placeProvider: null,
+                googleMapsLink: null,
+              },
+            ],
+          },
+        ],
+      };
+      mockPrismaService.trip.findUnique.mockResolvedValue(trip);
+      placesServiceMock.searchPlaces.mockRejectedValue(new Error('no credit'));
+      placesServiceMock.geocodeSavedPlace.mockResolvedValue({
+        name: 'Castelo de Santo Ângelo',
+        formattedAddress: 'Lungotevere Castello, 50, Roma',
+        latitude: 41.903,
+        longitude: 12.4663,
+      });
+
+      const result = await service.findOne(ownerUserId, 'trip_coords_geo');
+
+      expect(placesServiceMock.geocodeSavedPlace).toHaveBeenCalled();
+      expect(result.days[0].items[0].latitude).toBe(41.903);
+      expect(result.days[0].items[0].longitude).toBe(12.4663);
+    });
+
     it('repairs a day whose clock was clamped to 23:59', async () => {
       const dinner = {
         id: 'dinner',

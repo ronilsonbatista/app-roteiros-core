@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  HttpException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlacesService } from '../places/places.service';
@@ -316,7 +317,10 @@ export class TripDaysService {
         }),
       );
       placesRestaurants = [...enriched, ...mapped.slice(enrichLimit)];
-    } catch {
+    } catch (error) {
+      if (error instanceof HttpException && baseRestaurants.length === 0) {
+        throw error;
+      }
       placesRestaurants = [];
     }
 

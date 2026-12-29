@@ -3,10 +3,15 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  HttpException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlacesService } from '../places/places.service';
-import { placeProviderForId } from '../places/place-provider.util';
+import {
+  googleMapsSearchUri,
+  placeProviderForId,
+} from '../places/place-provider.util';
+import { publicWebsiteUri } from '../places/saved-website.util';
 import { UpdateItineraryItemDto } from './dto/update-itinerary-item.dto';
 import { ReorderItineraryItemDto } from './dto/reorder-itinerary-item.dto';
 import { SubstituteItemDto } from './dto/substitute-item.dto';
@@ -161,10 +166,34 @@ export class ItineraryService {
         formattedAddress: item.location,
         latitude: item.latitude,
         longitude: item.longitude,
-        googleMapsUri: item.googleMapsLink,
+        googleMapsUri:
+          item.googleMapsLink ||
+          googleMapsSearchUri(
+            item.title,
+            item.latitude ?? undefined,
+            item.longitude ?? undefined,
+          ),
+        websiteUri: publicWebsiteUri(item.externalLink),
         editorialSummary: item.description,
         photos: [],
+        reviews: [],
       });
+    }
+
+    if (!verifiedDetails.websiteUri) {
+      verifiedDetails.websiteUri = publicWebsiteUri(item.externalLink);
+    }
+    if (!verifiedDetails.googleMapsUri) {
+      verifiedDetails.googleMapsUri =
+        item.googleMapsLink ||
+        googleMapsSearchUri(
+          item.title,
+          verifiedDetails.latitude ?? item.latitude ?? undefined,
+          verifiedDetails.longitude ?? item.longitude ?? undefined,
+        );
+    }
+    if (!Array.isArray(verifiedDetails.reviews)) {
+      verifiedDetails.reviews = [];
     }
 
     const photoName = isGenericMealTitle(item.title)
@@ -487,7 +516,10 @@ export class ItineraryService {
         goodForRainyDays: false,
       };
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof HttpException && baseCandidates.length === 0) {
+        throw error;
+      }
       placesCandidates = [];
     }
 

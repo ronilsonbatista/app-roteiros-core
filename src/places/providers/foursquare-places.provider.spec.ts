@@ -200,4 +200,31 @@ describe('FoursquarePlacesProvider', () => {
     const fields = http.get.mock.calls[0]?.[1]?.params?.fields || '';
     expect(fields).not.toMatch(/rating|photos|hours|price|tips/);
   });
+
+  it('autocomplete e hotel também falham com 503 quando a conta está sem crédito', async () => {
+    process.env.FOURSQUARE_API_KEY = 'secret-key-123';
+    http.get.mockReturnValue(
+      throwError(() => ({
+        response: { status: 429, data: { message: 'quota exceeded' } },
+      })),
+    );
+
+    await make()
+      .autocompletePlaces('Roma')
+      .catch((e: HttpException) => {
+        expect(e.getStatus()).toBe(HttpStatus.SERVICE_UNAVAILABLE);
+        expect(e.getResponse()).toEqual(
+          expect.objectContaining({ code: 'PLACES_PROVIDER_NO_CREDIT' }),
+        );
+      });
+    await make()
+      .autocompleteHotels('Artemide', {
+        latitude: 41.9,
+        longitude: 12.5,
+      })
+      .catch((e: HttpException) => {
+        expect(e.getStatus()).toBe(HttpStatus.SERVICE_UNAVAILABLE);
+        expect(JSON.stringify(e.getResponse())).not.toContain('secret-key-123');
+      });
+  });
 });

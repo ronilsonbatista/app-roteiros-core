@@ -16,7 +16,8 @@ import {
 
 const HIT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MISS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const LOOKUP_BUDGET_MS = 8000;
+const LOOKUP_BUDGET_MS = 12000;
+const PHOTO_CACHE_VERSION = 'v2';
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const WIKIMEDIA_HOSTS = new Set([
   'commons.wikimedia.org',
@@ -137,10 +138,33 @@ export class PlacePhotoService {
     fileName: string;
   } | null> {
     const ids = await this.searchEntityIds(query.name);
-    if (ids.length === 0) return null;
-    const entities = await this.loadEntities(ids);
+    let entities = ids.length > 0 ? await this.loadEntities(ids) : [];
+    let best = this.rankPhotoEntities(query, entities);
+    if (!best) {
+      const extraIds = [
+        ...(await this.searchWikipediaEntityIds(query.name)),
+        ...(await this.searchNearbyEntityIds(query)),
+      ].filter((id) => !ids.includes(id));
+      const uniqueExtra = extraIds.filter((id, index) => extraIds.indexOf(id) === index);
+      if (uniqueExtra.length > 0) {
+        entities = entities.concat(await this.loadEntities(uniqueExtra));
+        best = this.rankPhotoEntities(query, entities);
+      }
+    }
+    if (!best) return null;
+    return { wikidataId: best.id, fileName: best.images[0] };
+  }
 
-    const ranked = entities
+  private rankPhotoEntities(
+    query: PlacePhotoQuery,
+    entities: Array<{
+      id: string;
+      labels: string[];
+      images: string[];
+      coordinate?: { latitude: number; longitude: number };
+    }>,
+  ) {
+    return entities
       .map((entity) => {
         if (!entity.coordinate || entity.images.length === 0) return null;
         if (!placeNamesMatch(query.name, entity.labels)) return null;
@@ -154,16 +178,63 @@ export class PlacePhotoService {
         return { ...entity, meters };
       })
       .filter((entity): entity is NonNullable<typeof entity> => entity != null)
-      .sort((a, b) => a.meters - b.meters);
+      .sort((a, b) => a.meters - b.meters)[0];
+  }
 
-    const best = ranked[0];
-    if (!best) return null;
-    return { wikidataId: best.id, fileName: best.images[0] };
+  /**
+   * A busca textual em português pode devolver só um homônimo longe do pino.
+   * Perto da coordenada salva, o nome ainda precisa casar com o rótulo ou o alias.
+   */
+  private async searchNearbyEntityIds(query: PlacePhotoQuery): Promise<string[]> {
+    const lat = Number(query.latitude);
+    const lng = Number(query.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+    const radiusKm = (PLACE_PHOTO_MATCH_METERS / 1000).toFixed(1);
+    const sparql = `SELECT DISTINCT ?item ?dist WHERE {
+  SERVICE wikibase:around {
+    ?item wdt:P625 ?location .
+    bd:serviceParam wikibase:center "Point(${lng} ${lat})"^^geo:wktLiteral .
+    bd:serviceParam wikibase:radius "${radiusKm}" .
+    bd:serviceParam wikibase:distance ?dist .
+  }
+  ?item wdt:P18 ?image .
+} ORDER BY ASC(?dist) LIMIT 20`;
+    const data = await this.getJson('https://query.wikidata.org/sparql', {
+      query: sparql,
+      format: 'json',
+    });
+    const ids: string[] = [];
+    for (const row of data?.results?.bindings || []) {
+      const uri = String(row?.item?.value || '');
+      const id = uri.split('/').pop() || '';
+      if (/^Q\d+$/.test(id) && !ids.includes(id)) ids.push(id);
+    }
+    return ids;
+  }
+
+  /** Wikipedia redireciona o nome salvo para o item Wikidata do monumento. */
+  private async searchWikipediaEntityIds(name: string): Promise<string[]> {
+    const ids: string[] = [];
+    for (const language of ['pt', 'en', 'it']) {
+      const data = await this.getJson(`https://${language}.wikipedia.org/w/api.php`, {
+        action: 'query',
+        titles: name,
+        prop: 'pageprops',
+        ppprop: 'wikibase_item',
+        redirects: 1,
+        format: 'json',
+      });
+      for (const page of Object.values(data?.query?.pages || {}) as any[]) {
+        const id = String(page?.pageprops?.wikibase_item || '').trim();
+        if (/^Q\d+$/.test(id) && !ids.includes(id)) ids.push(id);
+      }
+    }
+    return ids;
   }
 
   private async searchEntityIds(name: string): Promise<string[]> {
     const ids: string[] = [];
-    for (const language of ['pt', 'en']) {
+    for (const language of ['pt', 'en', 'it']) {
       const data = await this.getJson('https://www.wikidata.org/w/api.php', {
         action: 'wbsearchentities',
         search: name,
@@ -326,7 +397,7 @@ export class PlacePhotoService {
         this.http.get(url, {
           headers: this.headers(),
           params,
-          timeout: 5000,
+          timeout: 8000,
         }),
       );
       return response.data;
@@ -453,10 +524,10 @@ export class PlacePhotoService {
 
   private cacheKey(query: PlacePhotoQuery): string {
     const id = String(query.providerPlaceId || '').trim();
-    if (id) return `place:${id}`;
+    if (id) return `${PHOTO_CACHE_VERSION}:place:${id}`;
     const lat = query.latitude.toFixed(4);
     const lng = query.longitude.toFixed(4);
-    return `name:${query.name.trim().toLowerCase()}|${lat}|${lng}`;
+    return `${PHOTO_CACHE_VERSION}:name:${query.name.trim().toLowerCase()}|${lat}|${lng}`;
   }
 
   private isAllowedMediaUrl(raw: string): boolean {

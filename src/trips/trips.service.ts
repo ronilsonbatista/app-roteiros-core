@@ -30,6 +30,10 @@ import {
   resolveAnchor,
   tripDestinationNames,
 } from '../itinerary/place-anchor.util';
+import {
+  isGenericMealTitle,
+  savedPlaceQuery,
+} from '../places/saved-place-align.util';
 
 @Injectable()
 export class TripsService {
@@ -520,6 +524,27 @@ export class TripsService {
         // Tenta de novo sem o viés de mapa.
       }
     }
+    if (this.placesService.geocodeSavedPlace) {
+      try {
+        const geo = await this.placesService.geocodeSavedPlace(
+          query,
+          bias?.locationBias,
+          { requireNameMatch: true },
+        );
+        const coord = readCoord(geo?.latitude, geo?.longitude);
+        if (coord && (!anchor || isNearAnchor(coord, anchor))) {
+          return {
+            latitude: coord.latitude,
+            longitude: coord.longitude,
+            providerPlaceId: geo?.providerPlaceId || null,
+            formattedAddress: geo?.formattedAddress || null,
+            googleMapsUri: null,
+          };
+        }
+      } catch {
+        return null;
+      }
+    }
     return null;
   }
 
@@ -540,6 +565,16 @@ export class TripsService {
       coord = hit ? readCoord(hit.latitude, hit.longitude) : null;
     } catch {
       coord = null;
+    }
+    if (!coord && this.placesService.geocodeSavedPlace) {
+      try {
+        const geo = await this.placesService.geocodeSavedPlace(city, undefined, {
+          requireNameMatch: false,
+        });
+        coord = geo ? readCoord(geo.latitude, geo.longitude) : null;
+      } catch {
+        coord = null;
+      }
     }
     cache.set(key, coord);
     return coord;
@@ -656,11 +691,20 @@ export class TripsService {
         const current = readCoord(item.latitude, item.longitude);
         if (current && anchor && isNearAnchor(current, anchor)) continue;
         if (current && multiCity && !dayCity && nearAnyCity(current)) continue;
-        const query = [item.title, placeOfDay]
-          .map((part) => String(part || '').trim())
-          .filter(Boolean)
-          .join(', ');
+        const query = isGenericMealTitle(item.title)
+          ? savedPlaceQuery({
+              title: item.title,
+              location: item.location,
+              destination: placeOfDay,
+            })
+          : [item.title, placeOfDay]
+              .map((part) => String(part || '').trim())
+              .filter(Boolean)
+              .join(', ');
         if (query.length < 2) continue;
+        if (isGenericMealTitle(item.title) && !String(item.location || '').trim()) {
+          continue;
+        }
         try {
           let hit: {
             latitude?: unknown;

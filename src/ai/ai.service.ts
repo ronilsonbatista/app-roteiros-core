@@ -10,6 +10,10 @@ import { OpenAIProvider } from './providers/openai.provider';
 import { CurationRetrievalService } from './curation/curation-retrieval.service';
 import { PlacesService } from '../places/places.service';
 import { placeProviderForId } from '../places/place-provider.util';
+import {
+  isGenericMealTitle,
+  savedPlaceQuery,
+} from '../places/saved-place-align.util';
 import { estimateTransit } from './transit.util';
 import {
   ItineraryCategory,
@@ -715,10 +719,11 @@ export class AiService {
         (latitude == null || longitude == null) &&
         categoryForLookup !== ItineraryCategory.TRANSPORT
       ) {
-        const query = [item.title, destination]
-          .map((part) => String(part || '').trim())
-          .filter(Boolean)
-          .join(', ');
+        const query = savedPlaceQuery({
+          title: item.title,
+          location: item.location || location,
+          destination,
+        });
         if (query.length >= 2) {
           try {
             const hits = await this.placesService.searchPlaces(query);
@@ -732,8 +737,10 @@ export class AiService {
             if (hit) {
               latitude = Number(hit.latitude);
               longitude = Number(hit.longitude);
-              providerPlaceId = providerPlaceId || hit.providerPlaceId || null;
-              placeProvider = placeProviderForId(providerPlaceId) || placeProvider;
+              if (!isGenericMealTitle(item.title)) {
+                providerPlaceId = providerPlaceId || hit.providerPlaceId || null;
+                placeProvider = placeProviderForId(providerPlaceId) || placeProvider;
+              }
               if (
                 hit.formattedAddress &&
                 (!location || location === 'Destino')
@@ -748,6 +755,27 @@ export class AiService {
             this.logger.warn(
               `Busca de coordenadas falhou para "${item.title}": ${err?.message || err}`,
             );
+          }
+          if (
+            (latitude == null || longitude == null) &&
+            this.placesService.geocodeSavedPlace
+          ) {
+            try {
+              const geo = await this.placesService.geocodeSavedPlace(query, undefined, {
+                requireNameMatch: !isGenericMealTitle(item.title),
+              });
+              if (geo?.latitude != null && geo?.longitude != null) {
+                latitude = Number(geo.latitude);
+                longitude = Number(geo.longitude);
+                if (geo.formattedAddress && (!location || location === 'Destino')) {
+                  location = geo.formattedAddress;
+                }
+              }
+            } catch (err: any) {
+              this.logger.warn(
+                `Geocode de coordenadas falhou para "${item.title}": ${err?.message || err}`,
+              );
+            }
           }
         }
       }

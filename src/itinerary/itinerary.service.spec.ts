@@ -233,6 +233,58 @@ describe('ItineraryService (Phase 3 Controls & Substitutions)', () => {
       ]);
     });
 
+    it('devolve site e mapa já gravados, sem inventar avaliação', async () => {
+      prismaMock.itineraryItem.findUnique.mockResolvedValue({
+        id: 'item-enzo',
+        title: 'Trattoria Da Enzo al 29',
+        description: 'Carbonara',
+        location: 'Via dei Vascellari, 29',
+        latitude: 41.888,
+        longitude: 12.478,
+        category: 'RESTAURANT',
+        providerPlaceId: null,
+        externalLink: 'https://www.enzoal29.com/',
+        googleMapsLink: 'https://maps.google.com/?q=41.888,12.478',
+        tripDay: {
+          dayNumber: 1,
+          trip: { userId: 'user-1', createdFromGuestJourneys: [], purchases: [] },
+        },
+      });
+
+      const result = await service.findOne({ userId: 'user-1' }, 'item-enzo');
+
+      expect(result.verifiedDetails.websiteUri).toBe('https://www.enzoal29.com/');
+      expect(result.verifiedDetails.googleMapsUri).toBe(
+        'https://maps.google.com/?q=41.888,12.478',
+      );
+      expect(result.verifiedDetails.reviews).toEqual([]);
+    });
+
+    it('não usa a foto da refeição fixada como site', async () => {
+      prismaMock.itineraryItem.findUnique.mockResolvedValue({
+        id: 'item-enzo-foto',
+        title: 'Trattoria Da Enzo al 29',
+        description: 'Carbonara',
+        location: 'Via dei Vascellari, 29',
+        latitude: 41.888,
+        longitude: 12.478,
+        category: 'RESTAURANT',
+        providerPlaceId: null,
+        externalLink: 'https://cdn.example/enzo.jpg',
+        googleMapsLink: null,
+        tripDay: {
+          dayNumber: 1,
+          trip: { userId: 'user-1', createdFromGuestJourneys: [], purchases: [] },
+        },
+      });
+
+      const result = await service.findOne({ userId: 'user-1' }, 'item-enzo-foto');
+
+      expect(result.verifiedDetails.websiteUri).toBeUndefined();
+      expect(result.verifiedDetails.googleMapsUri).toContain('google.com/maps');
+      expect(result.verifiedDetails.reviews).toEqual([]);
+    });
+
     it('lets an accepted guest open the itinerary item', async () => {
       const mockItem = {
         id: 'item-guest',

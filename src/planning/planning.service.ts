@@ -4,6 +4,7 @@ import {
   BadRequestException,
   UnauthorizedException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePlanningSessionDto } from './dto/create-planning-session.dto';
@@ -22,13 +23,24 @@ import {
 import { ClaimGuestJourneyResponseDto } from './dto/claim-guest-journey-response.dto';
 import { GuestJourneyStatus, ProductType, ItineraryCategory, TripStatus, TransitMode, TicketStatus } from '@prisma/client';
 import { AiService } from '../ai/ai.service';
+import { PlacesService } from '../places/places.service';
 import { placeProviderForId } from '../places/place-provider.util';
+import {
+  isGenericMealTitle,
+  savedPlaceQuery,
+} from '../places/saved-place-align.util';
 import { resolveTripPricing } from '../billing/trip-pricing';
 import {
   alignGeneratedDaysToCalendar,
   resolveGuestJourneyDayCount,
 } from './guest-journey-calendar';
 import * as crypto from 'crypto';
+
+function finiteCoord(value: unknown): number | undefined {
+  if (value == null || value === '') return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
 
 @Injectable()
 export class PlanningService {
@@ -41,6 +53,7 @@ export class PlanningService {
   constructor(
     private prisma: PrismaService,
     private aiService: AiService,
+    @Optional() private placesService?: PlacesService,
   ) {}
 
   // Helper method for testing configurable policy
@@ -481,6 +494,12 @@ export class PlanningService {
     const destinations: any[] = (journey.destinations as any[]) || [];
     // Align to user calendar so preview chips match requested month/year and
     // totalDays does not reflect AI over-generation / transfer-day double count.
+    await this.fillMissingPreviewCoordinates(
+      generatedItinerary.days,
+      destinations[0]?.name,
+      journey.id,
+      generatedItinerary,
+    );
     const allDays: any[] = alignGeneratedDaysToCalendar(
       generatedItinerary.days,
       destinations,
@@ -543,8 +562,8 @@ export class PlanningService {
             cost: Number(item.cost || item.estimatedCost || 0),
             order: item.order || itemIdx + 1,
             location: item.location || '',
-            latitude: item.latitude || undefined,
-            longitude: item.longitude || undefined,
+            latitude: finiteCoord(item.latitude),
+            longitude: finiteCoord(item.longitude),
             providerPlaceId: item.providerPlaceId || undefined,
             imageUrl: item.imageUrl || undefined,
             reservationUrl: item.reservationUrl || undefined,
@@ -674,7 +693,7 @@ export class PlanningService {
     }
 
     // 4. Validate generatedItinerary structure
-    const generatedItinerary = journey.generatedItinerary as any;
+    let generatedItinerary = journey.generatedItinerary as any;
     if (
       !generatedItinerary ||
       !Array.isArray(generatedItinerary.days) ||
@@ -686,6 +705,17 @@ export class PlanningService {
         message: 'Roteiro gerado não encontrado ou inválido para materialização',
       });
     }
+
+    const claimDestinations = Array.isArray(journey.destinations)
+      ? (journey.destinations as any[])
+      : [];
+    const repaired = await this.fillMissingPreviewCoordinates(
+      generatedItinerary.days,
+      claimDestinations[0]?.name,
+      journey.id,
+      generatedItinerary,
+    );
+    if (repaired) generatedItinerary = repaired;
 
     // Atomic transaction for Trip creation and GuestJourney linking with safe timeout
     return this.prisma.$transaction(
@@ -727,6 +757,9 @@ export class PlanningService {
         const destinations = Array.isArray(currentJourney.destinations)
           ? (currentJourney.destinations as any[])
           : [];
+        const persistedItinerary = (currentJourney.generatedItinerary ||
+          generatedItinerary) as any;
+        generatedItinerary = persistedItinerary;
         const primaryDestination = destinations[0]?.name || 'Destino';
         const tripTitle =
           destinations.length > 0
@@ -920,6 +953,70 @@ export class PlanningService {
         timeout: 30000,
       },
     );
+  }
+
+  /**
+   * Prévia e claim precisam da coordenada gravada. Se a geração deixou
+   * latitude/longitude vazias, geocodifica o texto salvo e persiste no JSON.
+   * Refeição genérica usa o endereço, sem escolher um estabelecimento.
+   */
+  private async fillMissingPreviewCoordinates(
+    days: any[],
+    destination: string | undefined,
+    journeyId: string,
+    generatedItinerary: any,
+  ): Promise<any | null> {
+    if (!this.placesService?.geocodeSavedPlace) return null;
+    let changed = false;
+    for (const day of days || []) {
+      const placeOfDay = day?.destination || destination;
+      for (const item of day?.items || []) {
+        if (finiteCoord(item?.latitude) != null && finiteCoord(item?.longitude) != null) {
+          continue;
+        }
+        if (String(item?.category || '') === 'TRANSPORT') continue;
+        const query = savedPlaceQuery({
+          title: item?.title,
+          location: item?.location,
+          destination: placeOfDay,
+        });
+        if (query.length < 3) continue;
+        if (isGenericMealTitle(item?.title) && !String(item?.location || '').trim()) {
+          continue;
+        }
+        try {
+          const hit = await this.placesService.geocodeSavedPlace(query, undefined, {
+            requireNameMatch: !isGenericMealTitle(item?.title),
+          });
+          const latitude = finiteCoord(hit?.latitude);
+          const longitude = finiteCoord(hit?.longitude);
+          if (latitude == null || longitude == null) continue;
+          item.latitude = latitude;
+          item.longitude = longitude;
+          if (!item.location && hit?.formattedAddress) {
+            item.location = hit.formattedAddress;
+          }
+          changed = true;
+        } catch (err: any) {
+          this.logger.warn(
+            `Coordenada da prévia não preenchida para "${item?.title}": ${err?.message || err}`,
+          );
+        }
+      }
+    }
+    if (!changed) return null;
+    const next = { ...(generatedItinerary || {}), days };
+    try {
+      await this.prisma.guestJourney.update({
+        where: { id: journeyId },
+        data: { generatedItinerary: next },
+      });
+    } catch (err: any) {
+      this.logger.warn(
+        `Não gravou coordenada da prévia: ${err?.message || err}`,
+      );
+    }
+    return next;
   }
 
   private mapToResponse(journey: any): PlanningSessionResponseDto {

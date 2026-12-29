@@ -23,6 +23,7 @@ import {
   savedPlaceNamesAgree,
   savedPlaceQuery,
 } from './saved-place-align.util';
+import { publicWebsiteUri } from './saved-website.util';
 import { readCoord } from '../itinerary/place-anchor.util';
 import { isTripLocked } from '../trips/trips.util';
 import {
@@ -54,6 +55,8 @@ type SavedPlaceContext = {
   address?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  websiteUri?: string | null;
+  googleMapsUri?: string | null;
 };
 
 @Injectable()
@@ -365,7 +368,13 @@ export class PlacesService {
       Boolean(location) &&
       !isGenericMealTitle(title) &&
       !savedPlaceNamesAgree(title, location);
-    const needsLookup = !current || namesDisagree || isManualPlaceId(providerPlaceId);
+    const mealAddressLookup =
+      isGenericMealTitle(title) && Boolean(String(location || '').trim());
+    const needsLookup =
+      !current ||
+      namesDisagree ||
+      isManualPlaceId(providerPlaceId) ||
+      mealAddressLookup;
 
     if (needsLookup && query.length >= 3) {
       const hit = await this.geocodeSavedPlace(query, undefined, {
@@ -426,9 +435,13 @@ export class PlacesService {
       formattedAddress: saved.address || undefined,
       latitude,
       longitude,
-      googleMapsUri: googleMapsSearchUri(saved.name, latitude, longitude),
+      googleMapsUri:
+        saved.googleMapsUri ||
+        googleMapsSearchUri(saved.name, latitude, longitude),
+      websiteUri: publicWebsiteUri(saved.websiteUri),
       types: [],
       photos: [],
+      reviews: [],
     };
   }
 
@@ -704,6 +717,8 @@ export class PlacesService {
         location: true,
         latitude: true,
         longitude: true,
+        externalLink: true,
+        googleMapsLink: true,
       },
     });
     if (item?.title) {
@@ -712,6 +727,8 @@ export class PlacesService {
         address: item.location,
         latitude: item.latitude,
         longitude: item.longitude,
+        websiteUri: publicWebsiteUri(item.externalLink),
+        googleMapsUri: item.googleMapsLink,
       };
     }
 
@@ -740,6 +757,8 @@ export class PlacesService {
         address: true,
         latitude: true,
         longitude: true,
+        googleMapsLink: true,
+        ticketLink: true,
       },
     });
     if (attraction?.name) {
@@ -748,6 +767,8 @@ export class PlacesService {
         address: attraction.address,
         latitude: attraction.latitude,
         longitude: attraction.longitude,
+        websiteUri: publicWebsiteUri(attraction.ticketLink),
+        googleMapsUri: attraction.googleMapsLink,
       };
     }
 
@@ -758,6 +779,8 @@ export class PlacesService {
         address: true,
         latitude: true,
         longitude: true,
+        googleMapsLink: true,
+        reservationLink: true,
       },
     });
     if (restaurant?.name) {
@@ -766,6 +789,8 @@ export class PlacesService {
         address: restaurant.address,
         latitude: restaurant.latitude,
         longitude: restaurant.longitude,
+        websiteUri: publicWebsiteUri(restaurant.reservationLink),
+        googleMapsUri: restaurant.googleMapsLink,
       };
     }
 
