@@ -31,6 +31,9 @@ describe('PlacePhotoService', () => {
 
   function mockHappyPath() {
     http.get.mockImplementation((url: string) => {
+      if (String(url).includes('wikipedia.org')) {
+        return of({ data: { query: { pages: {} } } });
+      }
       if (String(url).includes('wikidata.org') && String(url).includes('api.php')) {
         return of({
           data: {
@@ -139,6 +142,9 @@ describe('PlacePhotoService', () => {
 
   it('não inventa foto quando o Wikidata não casa a coordenada', async () => {
     http.get.mockImplementation((url: string) => {
+      if (String(url).includes('wikipedia.org') || String(url).includes('query.wikidata.org')) {
+        return of({ data: { query: { pages: {} }, results: { bindings: [] } } });
+      }
       if (String(url).includes('wbsearchentities') || String(url).includes('wikidata')) {
         return of({
           data: {
@@ -227,8 +233,140 @@ describe('PlacePhotoService', () => {
     expect(http.get).not.toHaveBeenCalled();
   });
 
+  it('acha a foto do Castelo quando a busca em português só devolve o homônimo longe', async () => {
+    http.get.mockImplementation((url: string, config?: { params?: Record<string, string> }) => {
+      const href = String(url);
+      if (href.includes('wikipedia.org')) {
+        return of({ data: { query: { pages: { '-1': { missing: '' } } } } });
+      }
+      if (href.includes('query.wikidata.org')) {
+        return of({
+          data: {
+            results: {
+              bindings: [
+                { item: { value: 'http://www.wikidata.org/entity/Q486382' } },
+              ],
+            },
+          },
+        });
+      }
+      if (href.includes('wikidata.org') && config?.params?.action === 'wbgetentities') {
+        const ids = String(config.params.ids || '');
+        const entities: Record<string, unknown> = {};
+        if (ids.includes('Q223509')) {
+          entities.Q223509 = {
+            labels: { pt: { value: "Castel Sant'Angelo" } },
+            aliases: {},
+            claims: {
+              P18: [{ mainsnak: { datavalue: { value: 'Vicolocastello.JPG' } } }],
+              P625: [
+                {
+                  mainsnak: {
+                    datavalue: { value: { latitude: 42.4, longitude: 13.0167 } },
+                  },
+                },
+              ],
+            },
+          };
+        }
+        if (ids.includes('Q486382')) {
+          entities.Q486382 = {
+            labels: {
+              pt: { value: 'Castelo do Santo Anjo' },
+              en: { value: "Castel Sant'Angelo" },
+            },
+            aliases: {
+              pt: [{ value: 'Castelo do Santo Ângelo' }],
+            },
+            claims: {
+              P18: [
+                {
+                  mainsnak: {
+                    datavalue: { value: "Castel Sant'Angelo at Night.jpg" },
+                  },
+                },
+              ],
+              P625: [
+                {
+                  mainsnak: {
+                    datavalue: { value: { latitude: 41.903, longitude: 12.4663 } },
+                  },
+                },
+              ],
+            },
+          };
+        }
+        return of({ data: { entities } });
+      }
+      if (href.includes('wikidata.org')) {
+        return of({
+          data: {
+            search: [{ id: 'Q223509', label: "Castel Sant'Angelo" }],
+          },
+        });
+      }
+      if (href.includes('commons.wikimedia.org')) {
+        return of({
+          data: {
+            query: {
+              pages: {
+                '1': {
+                  imageinfo: [
+                    {
+                      thumburl:
+                        'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/castelo.jpg',
+                      thumbwidth: 1200,
+                      thumbheight: 800,
+                      extmetadata: {
+                        LicenseShortName: { value: 'CC BY-SA 4.0' },
+                        LicenseUrl: {
+                          value: 'https://creativecommons.org/licenses/by-sa/4.0',
+                        },
+                        UsageTerms: {
+                          value: 'Creative Commons Attribution-Share Alike 4.0',
+                        },
+                        Artist: { value: 'Autor do Castelo' },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        });
+      }
+      return of({
+        data: Buffer.from('jpeg-bytes'),
+        headers: { 'content-type': 'image/jpeg' },
+        request: { res: { responseUrl: href } },
+      });
+    });
+    media.uploadFile.mockResolvedValue({
+      url: 'https://core.example/uploads/place-photos/castelo.jpg',
+      key: 'place-photos/castelo.jpg',
+    });
+
+    const photo = await make().resolvePhoto({
+      name: 'Castelo de Santo Ângelo',
+      latitude: 41.903,
+      longitude: 12.4663,
+      providerPlaceId: 'fsq-castelo',
+    });
+
+    expect(photo?.photoUri).toBe(
+      'https://core.example/uploads/place-photos/castelo.jpg',
+    );
+    expect(photo?.authorAttributions?.[0]?.displayName).toBe('Autor do Castelo');
+    expect(prisma.placePhotoCache.findUnique).toHaveBeenCalledWith({
+      where: { cacheKey: 'v2:place:fsq-castelo' },
+    });
+  });
+
   it('recusa licença NC e grava ausência de foto', async () => {
     http.get.mockImplementation((url: string) => {
+      if (String(url).includes('wikipedia.org') || String(url).includes('query.wikidata.org')) {
+        return of({ data: { query: { pages: {} }, results: { bindings: [] } } });
+      }
       if (String(url).includes('commons.wikimedia.org')) {
         return of({
           data: {

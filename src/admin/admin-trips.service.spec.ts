@@ -17,6 +17,7 @@ describe('AdminTripsService', () => {
     },
     tripParticipant: {
       findUnique: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
       create: jest.fn(),
     },
   };

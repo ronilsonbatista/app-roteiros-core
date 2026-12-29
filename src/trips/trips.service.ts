@@ -30,6 +30,10 @@ import {
   resolveAnchor,
   tripDestinationNames,
 } from '../itinerary/place-anchor.util';
+import {
+  isGenericMealTitle,
+  savedPlaceQuery,
+} from '../places/saved-place-align.util';
 
 @Injectable()
 export class TripsService {
@@ -360,10 +364,11 @@ export class TripsService {
         .join(', ');
       if (query) {
         try {
-          const hits = await this.placesService.searchPlaces(query);
-          const hit = (hits || []).find(
-            (place) => place?.latitude != null && place?.longitude != null,
-          );
+          const hit =
+            (await this.placesService.geocodeSavedPlace?.(query, undefined, {
+              requireNameMatch: false,
+            })) ||
+            null;
           if (hit?.latitude != null && hit?.longitude != null) {
             latitude = Number(hit.latitude);
             longitude = Number(hit.longitude);
@@ -372,6 +377,21 @@ export class TripsService {
             }
             if (!address && hit.formattedAddress) {
               address = hit.formattedAddress;
+            }
+          } else {
+            const hits = await this.placesService.searchPlaces(query);
+            const searchHit = (hits || []).find(
+              (place) => place?.latitude != null && place?.longitude != null,
+            );
+            if (searchHit?.latitude != null && searchHit?.longitude != null) {
+              latitude = Number(searchHit.latitude);
+              longitude = Number(searchHit.longitude);
+              if (!validatedPlaceId && searchHit.providerPlaceId) {
+                validatedPlaceId = searchHit.providerPlaceId;
+              }
+              if (!address && searchHit.formattedAddress) {
+                address = searchHit.formattedAddress;
+              }
             }
           }
         } catch {
@@ -504,6 +524,27 @@ export class TripsService {
         // Tenta de novo sem o viés de mapa.
       }
     }
+    if (this.placesService.geocodeSavedPlace) {
+      try {
+        const geo = await this.placesService.geocodeSavedPlace(
+          query,
+          bias?.locationBias,
+          { requireNameMatch: true },
+        );
+        const coord = readCoord(geo?.latitude, geo?.longitude);
+        if (coord && (!anchor || isNearAnchor(coord, anchor))) {
+          return {
+            latitude: coord.latitude,
+            longitude: coord.longitude,
+            providerPlaceId: geo?.providerPlaceId || null,
+            formattedAddress: geo?.formattedAddress || null,
+            googleMapsUri: null,
+          };
+        }
+      } catch {
+        return null;
+      }
+    }
     return null;
   }
 
@@ -525,6 +566,16 @@ export class TripsService {
     } catch {
       coord = null;
     }
+    if (!coord && this.placesService.geocodeSavedPlace) {
+      try {
+        const geo = await this.placesService.geocodeSavedPlace(city, undefined, {
+          requireNameMatch: false,
+        });
+        coord = geo ? readCoord(geo.latitude, geo.longitude) : null;
+      } catch {
+        coord = null;
+      }
+    }
     cache.set(key, coord);
     return coord;
   }
@@ -539,6 +590,7 @@ export class TripsService {
       items: Array<{
         id: string;
         title: string;
+        description?: string | null;
         category?: string | null;
         latitude: unknown;
         longitude: unknown;
@@ -603,15 +655,56 @@ export class TripsService {
         : undefined;
       const placeOfDay = dayCity || destination;
       for (const item of day.items || []) {
+        if (item.category === 'TRANSPORT') continue;
+        if (this.placesService.alignSavedPlace) {
+          try {
+            const aligned = await this.placesService.alignSavedPlace({
+              title: item.title,
+              location: item.location,
+              latitude: item.latitude as number | null,
+              longitude: item.longitude as number | null,
+              destination: placeOfDay,
+              providerPlaceId: item.providerPlaceId,
+              category: item.category,
+            });
+            if (aligned.changed) {
+              await this.prisma.itineraryItem.update({
+                where: { id: item.id },
+                data: {
+                  latitude: aligned.latitude,
+                  longitude: aligned.longitude,
+                  location: aligned.location,
+                  description: aligned.description,
+                  providerPlaceId: aligned.providerPlaceId,
+                },
+              });
+              item.latitude = aligned.latitude;
+              item.longitude = aligned.longitude;
+              item.location = aligned.location;
+              item.description = aligned.description;
+              item.providerPlaceId = aligned.providerPlaceId;
+            }
+          } catch {
+            // Segue o reparo antigo de coordenada vazia ou longe da cidade.
+          }
+        }
         const current = readCoord(item.latitude, item.longitude);
         if (current && anchor && isNearAnchor(current, anchor)) continue;
         if (current && multiCity && !dayCity && nearAnyCity(current)) continue;
-        if (item.category === 'TRANSPORT') continue;
-        const query = [item.title, placeOfDay]
-          .map((part) => String(part || '').trim())
-          .filter(Boolean)
-          .join(', ');
+        const query = isGenericMealTitle(item.title)
+          ? savedPlaceQuery({
+              title: item.title,
+              location: item.location,
+              destination: placeOfDay,
+            })
+          : [item.title, placeOfDay]
+              .map((part) => String(part || '').trim())
+              .filter(Boolean)
+              .join(', ');
         if (query.length < 2) continue;
+        if (isGenericMealTitle(item.title) && !String(item.location || '').trim()) {
+          continue;
+        }
         try {
           let hit: {
             latitude?: unknown;
@@ -708,7 +801,14 @@ export class TripsService {
           }
         : undefined;
       try {
-        const hits = await this.placesService.searchPlaces(query, bias);
+        const geocoded = await this.placesService.geocodeSavedPlace?.(
+          query,
+          bias?.locationBias,
+          { requireNameMatch: false },
+        );
+        const hits = geocoded
+          ? [geocoded]
+          : await this.placesService.searchPlaces(query, bias);
         const hit = (hits || []).find((place) =>
           isNearAnchor(readCoord(place?.latitude, place?.longitude), tripAnchor),
         );

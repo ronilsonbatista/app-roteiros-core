@@ -123,10 +123,13 @@ describe('ItineraryService (Phase 3 Controls & Substitutions)', () => {
       expect(result.ticketStatus).toBe(TicketStatus.TICKET_REQUIRED);
     });
 
-    it('should return verifiedDetails null if providerPlaceId is absent', async () => {
+    it('devolve o lugar salvo quando o item não tem providerPlaceId', async () => {
       const mockItem = {
         id: 'item-plain',
         title: 'Caminhada',
+        location: 'Piazza Navona, Roma',
+        latitude: 41.8989,
+        longitude: 12.4731,
         providerPlaceId: null,
         tripDay: {
           dayNumber: 1,
@@ -137,7 +140,149 @@ describe('ItineraryService (Phase 3 Controls & Substitutions)', () => {
 
       const result = await service.findOne({ userId: 'user-1' }, 'item-plain');
 
-      expect(result.verifiedDetails).toBeNull();
+      expect(result.verifiedDetails).toEqual(
+        expect.objectContaining({
+          name: 'Caminhada',
+          formattedAddress: 'Piazza Navona, Roma',
+          latitude: 41.8989,
+          longitude: 12.4731,
+        }),
+      );
+    });
+
+    it('não usa detalhe de outro lugar quando o nome salvo é outro', async () => {
+      prismaMock.itineraryItem.findUnique.mockResolvedValue({
+        id: 'item-regoli',
+        title: 'Pasticceria Regoli',
+        description: 'O Coliseu é um dos símbolos mais icônicos de Roma.',
+        location: 'Piazza del Colosseo, 1',
+        latitude: 41.8902,
+        longitude: 12.4922,
+        category: 'RESTAURANT',
+        providerPlaceId: 'place-coliseu',
+        tripDay: {
+          dayNumber: 1,
+          trip: {
+            userId: 'user-1',
+            destination: 'Roma',
+            createdFromGuestJourneys: [],
+            purchases: [],
+          },
+        },
+      });
+      placesServiceMock.alignSavedPlace = jest.fn().mockResolvedValue({
+        location: 'Via dello Statuto, 60, Roma',
+        description: null,
+        latitude: 41.8949,
+        longitude: 12.5009,
+        providerPlaceId: null,
+        changed: true,
+      });
+      prismaMock.itineraryItem.update.mockResolvedValue({});
+
+      const result = await service.findOne({ userId: 'user-1' }, 'item-regoli');
+
+      expect(result.title).toBe('Pasticceria Regoli');
+      expect(result.location).toBe('Via dello Statuto, 60, Roma');
+      expect(result.description).toBeNull();
+      expect(result.latitude).toBe(41.8949);
+      expect(result.verifiedDetails.name).toBe('Pasticceria Regoli');
+      expect(result.verifiedDetails.formattedAddress).toBe(
+        'Via dello Statuto, 60, Roma',
+      );
+    });
+
+    it('anexa foto e crédito quando o Core já tem a imagem do lugar', async () => {
+      prismaMock.itineraryItem.findUnique.mockResolvedValue({
+        id: 'item-campo',
+        title: "Campo de' Fiori",
+        description: 'Mercado',
+        location: 'Campo de\' Fiori, Roma',
+        latitude: 41.8956,
+        longitude: 12.4722,
+        category: 'TOURIST_ATTRACTION',
+        providerPlaceId: 'ChIJcampo',
+        tripDay: {
+          dayNumber: 1,
+          trip: { userId: 'user-1', createdFromGuestJourneys: [], purchases: [] },
+        },
+      });
+      placesServiceMock.getPlaceDetails.mockRejectedValue(new Error('provider down'));
+      placesServiceMock.resolveFreePhoto = jest.fn().mockResolvedValue({
+        name: 'Campo de Fiori.jpg',
+        photoUri: 'https://core.example/uploads/place-photos/campo.jpg',
+        licenseName: 'CC BY-SA 4.0',
+        authorAttributions: [
+          {
+            displayName: 'Autor',
+            uri: 'https://commons.wikimedia.org/wiki/File:Campo.jpg',
+            photoUri: 'https://creativecommons.org/licenses/by-sa/4.0',
+          },
+        ],
+      });
+
+      const result = await service.findOne({ userId: 'user-1' }, 'item-campo');
+
+      expect(result.verifiedDetails.photos).toEqual([
+        expect.objectContaining({
+          photoUri: 'https://core.example/uploads/place-photos/campo.jpg',
+          authorAttributions: [
+            expect.objectContaining({ displayName: 'Autor' }),
+          ],
+        }),
+      ]);
+    });
+
+    it('devolve site e mapa já gravados, sem inventar avaliação', async () => {
+      prismaMock.itineraryItem.findUnique.mockResolvedValue({
+        id: 'item-enzo',
+        title: 'Trattoria Da Enzo al 29',
+        description: 'Carbonara',
+        location: 'Via dei Vascellari, 29',
+        latitude: 41.888,
+        longitude: 12.478,
+        category: 'RESTAURANT',
+        providerPlaceId: null,
+        externalLink: 'https://www.enzoal29.com/',
+        googleMapsLink: 'https://maps.google.com/?q=41.888,12.478',
+        tripDay: {
+          dayNumber: 1,
+          trip: { userId: 'user-1', createdFromGuestJourneys: [], purchases: [] },
+        },
+      });
+
+      const result = await service.findOne({ userId: 'user-1' }, 'item-enzo');
+
+      expect(result.verifiedDetails.websiteUri).toBe('https://www.enzoal29.com/');
+      expect(result.verifiedDetails.googleMapsUri).toBe(
+        'https://maps.google.com/?q=41.888,12.478',
+      );
+      expect(result.verifiedDetails.reviews).toEqual([]);
+    });
+
+    it('não usa a foto da refeição fixada como site', async () => {
+      prismaMock.itineraryItem.findUnique.mockResolvedValue({
+        id: 'item-enzo-foto',
+        title: 'Trattoria Da Enzo al 29',
+        description: 'Carbonara',
+        location: 'Via dei Vascellari, 29',
+        latitude: 41.888,
+        longitude: 12.478,
+        category: 'RESTAURANT',
+        providerPlaceId: null,
+        externalLink: 'https://cdn.example/enzo.jpg',
+        googleMapsLink: null,
+        tripDay: {
+          dayNumber: 1,
+          trip: { userId: 'user-1', createdFromGuestJourneys: [], purchases: [] },
+        },
+      });
+
+      const result = await service.findOne({ userId: 'user-1' }, 'item-enzo-foto');
+
+      expect(result.verifiedDetails.websiteUri).toBeUndefined();
+      expect(result.verifiedDetails.googleMapsUri).toContain('google.com/maps');
+      expect(result.verifiedDetails.reviews).toEqual([]);
     });
 
     it('lets an accepted guest open the itinerary item', async () => {

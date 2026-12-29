@@ -45,6 +45,8 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
         longitude: 12.4922,
       }),
       searchPlaces: jest.fn().mockResolvedValue([]),
+      geocodeSavedPlace: jest.fn().mockResolvedValue(null),
+      alignSavedPlace: jest.fn().mockResolvedValue({ changed: false }),
       manualPlaceFromKnownFields: jest.fn((input: { name: string }) => ({
         providerPlaceId: `manual:${input.name}`,
         name: input.name,
@@ -235,6 +237,53 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
       );
       expect(result.days[0].items[0].latitude).toBe(41.8902);
       expect(result.days[0].items[0].longitude).toBe(12.4922);
+    });
+
+    it('preenche coordenada pelo endereço quando a busca de lugares falha', async () => {
+      const trip = {
+        id: 'trip_coords_geo',
+        userId: ownerUserId,
+        title: 'Roma',
+        destination: 'Roma',
+        premiumUnlockedAt: null,
+        createdFromGuestJourneys: [],
+        purchases: [],
+        participants: [],
+        accommodation: null,
+        days: [
+          {
+            id: 'd1',
+            dayNumber: 1,
+            items: [
+              {
+                id: 'item_castelo',
+                title: 'Castelo de Santo Ângelo',
+                category: 'TOURIST_ATTRACTION',
+                latitude: null,
+                longitude: null,
+                location: 'Lungotevere Castello, 50',
+                providerPlaceId: null,
+                placeProvider: null,
+                googleMapsLink: null,
+              },
+            ],
+          },
+        ],
+      };
+      mockPrismaService.trip.findUnique.mockResolvedValue(trip);
+      placesServiceMock.searchPlaces.mockRejectedValue(new Error('no credit'));
+      placesServiceMock.geocodeSavedPlace.mockResolvedValue({
+        name: 'Castelo de Santo Ângelo',
+        formattedAddress: 'Lungotevere Castello, 50, Roma',
+        latitude: 41.903,
+        longitude: 12.4663,
+      });
+
+      const result = await service.findOne(ownerUserId, 'trip_coords_geo');
+
+      expect(placesServiceMock.geocodeSavedPlace).toHaveBeenCalled();
+      expect(result.days[0].items[0].latitude).toBe(41.903);
+      expect(result.days[0].items[0].longitude).toBe(12.4663);
     });
 
     it('repairs a day whose clock was clamped to 23:59', async () => {
@@ -580,15 +629,13 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
         userId: 'owner_user',
         destination: 'Roma',
       });
-      placesServiceMock.searchPlaces.mockResolvedValue([
-        {
-          providerPlaceId: 'manual-place',
-          name: 'Via Nazionale',
-          formattedAddress: 'Via Nazionale, 22, Roma',
-          latitude: 41.901,
-          longitude: 12.494,
-        },
-      ]);
+      placesServiceMock.geocodeSavedPlace.mockResolvedValue({
+        providerPlaceId: 'manual-place',
+        name: 'Via Nazionale',
+        formattedAddress: 'Via Nazionale, 22, Roma',
+        latitude: 41.901,
+        longitude: 12.494,
+      });
       mockPrismaService.tripAccommodation.upsert.mockResolvedValue({
         id: 'acc_manual',
         latitude: 41.901,
@@ -607,7 +654,7 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
         },
       );
 
-      expect(placesServiceMock.searchPlaces).toHaveBeenCalled();
+      expect(placesServiceMock.geocodeSavedPlace).toHaveBeenCalled();
       expect(mockPrismaService.tripAccommodation.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           create: expect.objectContaining({

@@ -78,6 +78,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         return 'CONFLICT';
       case 429:
         return 'TOO_MANY_REQUESTS';
+      case 502:
+        return 'BAD_GATEWAY';
+      case 503:
+        return 'SERVICE_UNAVAILABLE';
       default:
         return 'INTERNAL_SERVER_ERROR';
     }

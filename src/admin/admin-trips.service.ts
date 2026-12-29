@@ -475,6 +475,15 @@ export class AdminTripsService {
       throw new BadRequestException('E-mail já convidado para esta viagem');
     }
 
+    const guestCount = await this.prisma.tripParticipant.count({
+      where: { tripId },
+    });
+    if (1 + guestCount >= 8) {
+      throw new BadRequestException(
+        'O roteiro aceita no máximo 8 pessoas, contando o dono e os convidados.',
+      );
+    }
+
     const inviteToken = randomUUID();
 
     return this.prisma.tripParticipant.create({

@@ -973,6 +973,16 @@
               }
             }
           },
+          "409": {
+            "description": "O roteiro já tem 8 pessoas, contando o dono e os convidados (pendentes e aceitos).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Erro padrão da API (GlobalExceptionFilter)",
             "content": {
@@ -1056,6 +1066,81 @@
           }
         ],
         "summary": "Listar participantes de uma viagem",
+        "tags": [
+          "Participants - App"
+        ]
+      }
+    },
+    "/trips/{tripId}/participants/{participantId}/resend": {
+      "post": {
+        "description": "Reenvia o convite já existente. Não cria outro participante. Convite já aceito responde 400. O roteiro aceita no máximo 8 pessoas, contando o dono e os convidados.",
+        "operationId": "ParticipantsController_resendInvite",
+        "parameters": [
+          {
+            "name": "tripId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "participantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Convite já aceito",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Apenas o dono pode reenviar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Participante não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reenviar um convite pendente",
         "tags": [
           "Participants - App"
         ]

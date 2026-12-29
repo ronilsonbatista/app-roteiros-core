@@ -132,7 +132,7 @@ export class PlacesController {
       'Caminho temporário quando a consulta Premium da Foursquare falha. Grava nome, endereço e coordenadas se informadas. Não chama Google. A resposta segue o envelope { success, data, timestamp }.',
   })
   @ApiResponse({ status: 201, type: PlaceDetailsDto })
-  createManualPlace(@Body() dto: ManualPlaceDto) {
+  async createManualPlace(@Body() dto: ManualPlaceDto) {
     return this.placesService.createManualPlace(dto);
   }
 
@@ -179,7 +179,7 @@ export class PlacesController {
       'Mesmo contrato de POST /places/manual para o painel. Nome obrigatório; endereço e coordenadas são opcionais.',
   })
   @ApiResponse({ status: 201, type: PlaceDetailsDto })
-  createManualPlaceAdmin(@Body() dto: ManualPlaceDto) {
+  async createManualPlaceAdmin(@Body() dto: ManualPlaceDto) {
     return this.placesService.createManualPlace(dto);
   }
 

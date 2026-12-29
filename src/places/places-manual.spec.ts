@@ -42,7 +42,7 @@ describe('PlacesService manual local places', () => {
   });
 
   it('cria um lugar manual com nome, endereço e coordenadas sem chamar o provedor', async () => {
-    const created = service.createManualPlace({
+    const created = await service.createManualPlace({
       name: 'Coliseu',
       address: 'Piazza del Colosseo, Roma',
       latitude: 41.8902,
@@ -64,8 +64,8 @@ describe('PlacesService manual local places', () => {
     expect(provider.getPlaceDetails).not.toHaveBeenCalled();
   });
 
-  it('aceita lugar manual só com o nome', () => {
-    const created = service.createManualPlace({ name: 'Mirante' });
+  it('aceita lugar manual só com o nome', async () => {
+    const created = await service.createManualPlace({ name: 'Mirante' });
     expect(decodeManualPlaceId(created.providerPlaceId)).toEqual({
       name: 'Mirante',
     });

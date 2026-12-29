@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  HttpException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlacesService } from '../places/places.service';
@@ -86,7 +87,7 @@ export class TripDaysService {
   }
 
   async createItem(user: any, dayId: string, dto: CreateItineraryItemDto) {
-    await this.findOneWithAuth(user, dayId);
+    const day = await this.findOneWithAuth(user, dayId);
 
     let providerPlaceId = dto.providerPlaceId?.trim() || null;
     let placeProvider = dto.placeProvider?.trim() || null;
@@ -142,6 +143,35 @@ export class TripDaysService {
       }
     }
 
+    if (!providerPlaceId && dto.title) {
+      const manual = this.placesService.manualPlaceFromKnownFields({
+        name: dto.title,
+        address: location,
+        latitude,
+        longitude,
+      });
+      providerPlaceId = manual.providerPlaceId || null;
+      placeProvider = PLACE_PROVIDER_MANUAL;
+    }
+
+    const aligned = await this.placesService.alignSavedPlace?.({
+      title: dto.title,
+      location,
+      description: dto.description,
+      latitude,
+      longitude,
+      destination: day.trip.destination,
+      providerPlaceId,
+      category: dto.category,
+    });
+    if (aligned) {
+      latitude = aligned.latitude;
+      longitude = aligned.longitude;
+      location = aligned.location;
+      providerPlaceId = aligned.providerPlaceId;
+      placeProvider = placeProviderForId(providerPlaceId) || placeProvider;
+    }
+
     const { providerPlaceId: _p, placeProvider: _pp, order, ...rest } = dto;
     let resolvedOrder = order;
     if (resolvedOrder == null) {
@@ -159,6 +189,7 @@ export class TripDaysService {
       data: {
         ...rest,
         order: resolvedOrder,
+        description: aligned?.description ?? dto.description,
         location: location ?? undefined,
         latitude: latitude ?? undefined,
         longitude: longitude ?? undefined,
@@ -286,7 +317,10 @@ export class TripDaysService {
         }),
       );
       placesRestaurants = [...enriched, ...mapped.slice(enrichLimit)];
-    } catch {
+    } catch (error) {
+      if (error instanceof HttpException && baseRestaurants.length === 0) {
+        throw error;
+      }
       placesRestaurants = [];
     }
 

@@ -48,6 +48,11 @@ export class ParticipantsController {
     description: 'E-mail já convidado para esta viagem',
   })
   @ApiResponse({
+    status: 409,
+    description:
+      'O roteiro já tem 8 pessoas, contando o dono e os convidados (pendentes e aceitos).',
+  })
+  @ApiResponse({
     status: 403,
     description: 'Apenas o dono pode convidar participantes',
   })
@@ -71,6 +76,23 @@ export class ParticipantsController {
     @Param('tripId') tripId: string,
   ) {
     return this.participantsService.findAllByTrip(user.userId, tripId);
+  }
+
+  @Post('trips/:tripId/participants/:participantId/resend')
+  @ApiOperation({
+    summary: 'Reenviar um convite pendente',
+    description:
+      'Reenvia o convite já existente. Não cria outro participante. Convite já aceito responde 400. O roteiro aceita no máximo 8 pessoas, contando o dono e os convidados.',
+  })
+  @ApiResponse({ status: 400, description: 'Convite já aceito' })
+  @ApiResponse({ status: 403, description: 'Apenas o dono pode reenviar' })
+  @ApiResponse({ status: 404, description: 'Participante não encontrado' })
+  resendInvite(
+    @CurrentUser() user: any,
+    @Param('tripId') tripId: string,
+    @Param('participantId') participantId: string,
+  ) {
+    return this.participantsService.resend(user.userId, tripId, participantId);
   }
 
   @Delete('trips/:tripId/participants/:participantId')

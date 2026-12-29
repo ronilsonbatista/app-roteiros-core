@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { PlanningService } from './planning.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiService } from '../ai/ai.service';
+import { PlacesService } from '../places/places.service';
 import { BadRequestException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { GuestJourneyStatus, BudgetLevel, ProductType, ItineraryCategory } from '@prisma/client';
 import { PlanningInterest } from './enums/planning-interests.enum';
@@ -537,6 +538,56 @@ describe('PlanningService', () => {
       expect(result.unlockOffer.days).toBe(16);
     });
 
+    it('preenche coordenada vazia da prévia pelo endereço salvo', async () => {
+      const geocodeSavedPlace = jest.fn().mockResolvedValue({
+        name: 'Castelo de Santo Ângelo',
+        formattedAddress: 'Lungotevere Castello, 50, Roma',
+        latitude: 41.903,
+        longitude: 12.4663,
+      });
+      const module = await Test.createTestingModule({
+        providers: [
+          PlanningService,
+          { provide: PrismaService, useValue: prismaMock },
+          { provide: AiService, useValue: aiServiceMock },
+          { provide: PlacesService, useValue: { geocodeSavedPlace } },
+        ],
+      }).compile();
+      const planning = module.get(PlanningService);
+      prismaMock.guestJourney.update.mockResolvedValue({});
+      prismaMock.product.findFirst.mockResolvedValue(null);
+      prismaMock.baseTrip.findFirst.mockResolvedValue(null);
+
+      const readyJourney = {
+        id: 'journey-preview-coords',
+        status: GuestJourneyStatus.PREVIEW_READY,
+        expiresAt: new Date(Date.now() + 100000),
+        destinations: [{ name: 'Roma', arrivalDate: '2026-07-25', departureDate: '2026-07-27' }],
+        generatedItinerary: {
+          days: [
+            {
+              dayNumber: 1,
+              destination: 'Roma',
+              items: [
+                {
+                  title: 'Castelo de Santo Ângelo',
+                  location: 'Lungotevere Castello, 50',
+                  category: ItineraryCategory.TOURIST_ATTRACTION,
+                },
+              ],
+            },
+          ],
+        },
+      };
+
+      const result = await planning.getPreview('journey-preview-coords', readyJourney);
+
+      expect(geocodeSavedPlace).toHaveBeenCalled();
+      expect(result.visibleDays[0].activities[0].latitude).toBe(41.903);
+      expect(result.visibleDays[0].activities[0].longitude).toBe(12.4663);
+      expect(prismaMock.guestJourney.update).toHaveBeenCalled();
+    });
+
     it('SERVER-SIDE ANTI-LEAKAGE: should return Day 1 visible and ZERO private activity content for locked days in JSON', async () => {
       const readyJourney = {
         id: 'journey-preview-123',
@@ -567,6 +618,8 @@ describe('PlanningService', () => {
       expect(result.visibleDays[0].activities[0].title).toBe('Coliseu');
       expect(result.visibleDays[0].activities[0].sourceType).toBe('BASE_ATTRACTION');
       expect(result.visibleDays[0].activities[0].providerPlaceId).toBe('place-coliseu-123');
+      expect(result.visibleDays[0].activities[0].latitude).toBe(41.8902);
+      expect(result.visibleDays[0].activities[0].longitude).toBe(12.4922);
 
       // Check Locked Days (Day 2 & 3) minimal metadata
       expect(result.lockedDays[0].dayNumber).toBe(2);
