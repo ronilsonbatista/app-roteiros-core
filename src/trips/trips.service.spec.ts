@@ -287,6 +287,56 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
       expect(result.days[0].items[0].longitude).toBe(12.4663);
     });
 
+    it('fills lodging coordinates when place search has no credit', async () => {
+      const trip = {
+        id: 'trip_stay_geo',
+        userId: ownerUserId,
+        title: 'Roma',
+        destination: 'Roma',
+        premiumUnlockedAt: null,
+        createdFromGuestJourneys: [],
+        purchases: [],
+        participants: [],
+        accommodation: {
+          id: 'stay-1',
+          name: 'Via Nazionale',
+          address:
+            'Via Nazionale, 22 · Quartiere Monti Esquilino Viminale Castro Pretorio e dintorni del centro storico · 00184',
+          latitude: null,
+          longitude: null,
+          providerPlaceId: null,
+        },
+        days: [
+          {
+            id: 'd2',
+            dayNumber: 2,
+            items: [],
+          },
+        ],
+      };
+      mockPrismaService.trip.findUnique.mockResolvedValue(trip);
+      placesServiceMock.searchPlaces.mockRejectedValue(new Error('no credit'));
+      placesServiceMock.geocodeSavedPlace.mockImplementation(
+        async (query: string) => {
+          if (String(query).includes('Via Nazionale, 22')) {
+            return {
+              name: 'Hotel Artemide',
+              formattedAddress: 'Via Nazionale, 22, Roma',
+              latitude: 41.9008,
+              longitude: 12.4936,
+            };
+          }
+          return null;
+        },
+      );
+
+      const result = await service.findOne(ownerUserId, 'trip_stay_geo');
+
+      expect(result.accommodation.latitude).toBe(41.9008);
+      expect(result.accommodation.longitude).toBe(12.4936);
+      expect(mockPrismaService.tripAccommodation.update).toHaveBeenCalled();
+    });
+
     it('repairs a day whose clock was clamped to 23:59', async () => {
       const dinner = {
         id: 'dinner',

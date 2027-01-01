@@ -501,22 +501,29 @@ export class PlacesService {
         longitude?: number | null;
         providerPlaceId?: string | null;
         imageUrl?: string | null;
+        externalLink?: string | null;
       }>;
     }>;
   }): Promise<void> {
     const items = (trip.days || []).flatMap((day) => day.items || []);
     const targets = items.filter(
       (item) =>
-        !isFoodCategory(item.category) &&
         Boolean(String(item.title || '').trim()) &&
         item.latitude != null &&
-        item.longitude != null,
+        item.longitude != null &&
+        (!isFoodCategory(item.category) ||
+          !isGenericMealTitle(String(item.title || ''))),
     );
     const concurrency = 3;
     for (let i = 0; i < targets.length; i += concurrency) {
       const slice = targets.slice(i, i + concurrency);
       await Promise.all(
         slice.map(async (item) => {
+          const saved = savedMealPhoto(item);
+          if (saved) {
+            item.imageUrl = saved;
+            return;
+          }
           const photo = await this.resolveFreePhoto({
             name: item.title,
             latitude: item.latitude,
@@ -968,4 +975,26 @@ export class PlacesService {
       },
     });
   }
+}
+
+/** Foto já gravada na refeição. Site do restaurante não entra. */
+function savedMealPhoto(item: {
+  imageUrl?: string | null;
+  externalLink?: string | null;
+}): string | null {
+  const direct = String(item.imageUrl || '').trim();
+  if (direct) return direct;
+  const link = String(item.externalLink || '').trim();
+  if (!/^https?:\/\//i.test(link)) return null;
+  const lower = link.toLowerCase();
+  if (
+    lower.includes('place-photos') ||
+    lower.includes('/uploads/') ||
+    lower.includes('4sqi.net') ||
+    lower.includes('wikimedia.org') ||
+    /\.(jpg|jpeg|png|webp)(\?|$)/i.test(lower)
+  ) {
+    return link;
+  }
+  return null;
 }
