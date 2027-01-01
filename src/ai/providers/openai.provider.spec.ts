@@ -12,6 +12,15 @@ function guestDays(count: number, startDay = 23) {
         title: `Atividade ${i + 1}`,
         category: 'TOURIST_ATTRACTION',
         period: 'Manhã',
+        timeLabel: '09:00 - 12:00',
+        duration: 180,
+      },
+      {
+        title: `Jantar ${i + 1}`,
+        category: 'RESTAURANT',
+        period: 'Jantar',
+        timeLabel: '19:00 - 20:00',
+        duration: 60,
       },
     ],
   }));

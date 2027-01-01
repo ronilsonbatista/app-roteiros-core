@@ -4,11 +4,13 @@ import {
   BadRequestException,
   ForbiddenException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { OpenAIProvider } from './providers/openai.provider';
 import { CurationRetrievalService } from './curation/curation-retrieval.service';
 import { PlacesService } from '../places/places.service';
+import { SiteBlogService } from '../site-blog/site-blog.service';
 import { placeProviderForId } from '../places/place-provider.util';
 import {
   isGenericMealTitle,
@@ -35,6 +37,7 @@ export class AiService {
     private openAIProvider: OpenAIProvider,
     private curationRetrievalService: CurationRetrievalService,
     private placesService: PlacesService,
+    @Optional() private siteBlogService?: SiteBlogService,
   ) {}
 
   async generateItinerary(userId: string, tripId: string, body: any) {
@@ -131,6 +134,17 @@ export class AiService {
     let aiRequestRecord;
 
     try {
+      const blogContext = this.siteBlogService
+        ? await this.siteBlogService.generationContext(
+            [
+              trip.destination,
+              ...(((trip.preferences as any)?.destinations || []) as any[]).map(
+                (item) => item?.name || item?.city || item,
+              ),
+            ].filter(Boolean),
+          )
+        : null;
+
       const aiResult = await this.openAIProvider.generateItinerary({
         destination: trip.destination,
         numberOfDays,
@@ -141,6 +155,7 @@ export class AiService {
         },
         destinations: (trip.preferences as any)?.destinations,
         baseTrip,
+        blogContext,
       });
 
       const parsedDays = aiResult.parsedData?.days;
@@ -329,6 +344,12 @@ export class AiService {
           travelStyle: journey.travelStyle,
         });
 
+      const blogContext = this.siteBlogService
+        ? await this.siteBlogService.generationContext(
+            destinations.map((d) => d.name || d.city).filter(Boolean),
+          )
+        : null;
+
       const input = {
         journeyId: journey.id,
         destinations,
@@ -338,10 +359,11 @@ export class AiService {
           elders: 0,
         },
         interests: (journey.interests as string[]) || [],
-        activityHours: journey.activityHours as any,
+        activityHours: { startTime: '09:00', endTime: '20:00' },
         budgetLevel: journey.budgetLevel,
         travelStyle: journey.travelStyle,
         curatedContext,
+        blogContext,
       };
 
       const aiResult = await this.openAIProvider.generateGuestItinerary(input);
@@ -679,15 +701,24 @@ export class AiService {
             details = await this.placesService.getPlaceDetails(providerPlaceId);
             if (placeCache) placeCache.set(providerPlaceId, details);
           } catch (err: any) {
+            const status = err?.status || err?.statusCode || err?.response?.status;
+            const code = err?.response?.code || err?.code;
+            const unavailable =
+              status === 502 ||
+              status === 503 ||
+              code === 'PLACES_PROVIDER_NO_CREDIT' ||
+              code === 'PLACES_PROVIDER_UNAVAILABLE';
             this.logger.warn(
-              `Provider place ID "${providerPlaceId}" para "${item.title}" inválido ou não encontrado: ${err.message}. Descartando fake place ID.`,
+              `Provider place ID "${providerPlaceId}" para "${item.title}" ${unavailable ? 'indisponível' : 'não encontrado'}: ${err.message}.`,
             );
-            details = null;
-            if (placeCache) placeCache.set(providerPlaceId, null);
+            details = unavailable ? { unavailable: true } : null;
+            if (placeCache) placeCache.set(providerPlaceId, details);
           }
         }
 
-        if (details) {
+        if (details?.unavailable) {
+          // A criação do roteiro segue com o que a OpenAI e a biblioteca já trouxeram.
+        } else if (details) {
           providerPlaceId = details.providerPlaceId || providerPlaceId;
           placeProvider = placeProviderForId(providerPlaceId);
           if (details.latitude != null && details.longitude != null) {

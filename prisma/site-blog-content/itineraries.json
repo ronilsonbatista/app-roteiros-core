@@ -1,0 +1,417 @@
+[
+  {
+    "slug": "paris-3-dias",
+    "destinationSlug": "paris",
+    "title": "Roteiro Paris 3 dias: O Clássico Essencial",
+    "desc": "Um guia focado para aproveitar o melhor de Paris em um fim de semana prolongado, cobrindo os monumentos mais importantes e bairros imperdíveis.",
+    "duration": 3,
+    "days": [
+      {
+        "day": "Dia 1",
+        "title": "Do Louvre à Torre Eiffel",
+        "events": [
+          {
+            "time": "09:00",
+            "title": "Visita matinal guiada no Museu do Louvre"
+          },
+          {
+            "time": "13:00",
+            "title": "Almoço no Jardin des Tuileries"
+          },
+          {
+            "time": "15:30",
+            "title": "Passeio pela Champs-Élysées até o Arco do Triunfo"
+          },
+          {
+            "time": "18:30",
+            "title": "Pôr do sol nos Jardins do Trocadéro"
+          },
+          {
+            "time": "20:00",
+            "title": "Jantar próximo à Torre Eiffel"
+          }
+        ]
+      },
+      {
+        "day": "Dia 2",
+        "title": "Catedral de Notre-Dame & Quartier Latin",
+        "events": [
+          {
+            "time": "09:30",
+            "title": "Caminhada pela Île de la Cité e arredores da Catedral de Notre-Dame"
+          },
+          {
+            "time": "11:00",
+            "title": "Livraria Shakespeare and Company"
+          },
+          {
+            "time": "13:00",
+            "title": "Almoço tradicional francês no Quartier Latin"
+          },
+          {
+            "time": "15:00",
+            "title": "Passeio relaxante pelos Jardins de Luxemburgo"
+          },
+          {
+            "time": "19:30",
+            "title": "Concerto de música clássica ou jantar em Saint-Germain-des-Prés"
+          }
+        ]
+      },
+      {
+        "day": "Dia 3",
+        "title": "O Charme de Montmartre",
+        "events": [
+          {
+            "time": "09:00",
+            "title": "Visita à basílica de Sacré-Cœur e exploração de Montmartre"
+          },
+          {
+            "time": "12:30",
+            "title": "Almoço na romântica Place du Tertre"
+          },
+          {
+            "time": "15:00",
+            "title": "Caminhada artística visitando murais e cafés de artistas históricos"
+          },
+          {
+            "time": "18:00",
+            "title": "Cruzeiro com áudio guia pelo Rio Sena"
+          },
+          {
+            "time": "20:30",
+            "title": "Jantar de encerramento em um bistrô autêntico"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "roma-3-dias",
+    "destinationSlug": "roma",
+    "title": "Roteiro Roma 3 dias: A Cidade Eterna",
+    "desc": "Explore o Coliseu, Vaticano e as fontes e praças mais marcantes do centro histórico em uma rota altamente otimizada.",
+    "duration": 3,
+    "days": [
+      {
+        "day": "Dia 1",
+        "title": "Roma Antiga & Ruínas Imperiais",
+        "events": [
+          {
+            "time": "09:00",
+            "title": "Visita guiada no Coliseu (Fura-fila)"
+          },
+          {
+            "time": "11:30",
+            "title": "Caminhada pelo Fórum Romano e Palatino"
+          },
+          {
+            "time": "13:30",
+            "title": "Almoço tradicional em um bistrô perto da Piazza Venezia"
+          },
+          {
+            "time": "15:30",
+            "title": "Piazza del Campidoglio e Monumento Vittoriano"
+          },
+          {
+            "time": "20:00",
+            "title": "Jantar de massas romanas no Trastevere"
+          }
+        ]
+      },
+      {
+        "day": "Dia 2",
+        "title": "Vaticano & Castelo de Santo Ângelo",
+        "events": [
+          {
+            "time": "08:30",
+            "title": "Museus do Vaticano e Capela Sistina (Acesso antecipado)"
+          },
+          {
+            "time": "12:00",
+            "title": "Visita à Basílica de São Pedro (Cúpula com vista panorâmica)"
+          },
+          {
+            "time": "14:00",
+            "title": "Almoço perto da Piazza Navona"
+          },
+          {
+            "time": "16:00",
+            "title": "Caminhada pelas margens do Tibre até o Castelo de Santo Ângelo"
+          },
+          {
+            "time": "19:30",
+            "title": "Jantar sofisticado no centro histórico de Roma"
+          }
+        ]
+      },
+      {
+        "day": "Dia 3",
+        "title": "Fontes & Praças Barrocas",
+        "events": [
+          {
+            "time": "09:30",
+            "title": "Piazza del Popolo e caminhada pela Via del Corso"
+          },
+          {
+            "time": "11:00",
+            "title": "Visita ao magnífico Pantheon"
+          },
+          {
+            "time": "13:00",
+            "title": "Almoço gourmet na Piazza Navona"
+          },
+          {
+            "time": "15:30",
+            "title": "Jogar moedas na Fontana di Trevi"
+          },
+          {
+            "time": "18:00",
+            "title": "Assistir ao entardecer na Escadaria da Piazza di Spagna"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "lisboa-3-dias",
+    "destinationSlug": "lisboa",
+    "title": "Roteiro Lisboa 3 dias: Histórico e Belém",
+    "desc": "O roteiro ideal para explorar as sete colinas, provar os pastéis de nata originais de Belém e se encantar com o fado tradicional.",
+    "duration": 3,
+    "days": [
+      {
+        "day": "Dia 1",
+        "title": "Alfama & Centro Histórico",
+        "events": [
+          {
+            "time": "09:00",
+            "title": "Caminhada a pé pela Praça do Comércio e Baixa Pombalina"
+          },
+          {
+            "time": "11:00",
+            "title": "Subir a colina no histórico Elétrico 28"
+          },
+          {
+            "time": "13:00",
+            "title": "Almoço tradicional em Alfama"
+          },
+          {
+            "time": "15:00",
+            "title": "Visita ao Castelo de São Jorge (Vista de 360°)"
+          },
+          {
+            "time": "20:30",
+            "title": "Jantar harmonizado ao som de Fado em uma Tasca típica"
+          }
+        ]
+      },
+      {
+        "day": "Dia 2",
+        "title": "Belém & Era dos Descobrimentos",
+        "events": [
+          {
+            "time": "09:30",
+            "title": "Trem ou elétrico em direção a Belém"
+          },
+          {
+            "time": "10:00",
+            "title": "Visita ao Mosteiro dos Jerónimos"
+          },
+          {
+            "time": "12:00",
+            "title": "Degustação dos Pastéis de Belém originais"
+          },
+          {
+            "time": "13:30",
+            "title": "Almoço à beira do Rio Tejo"
+          },
+          {
+            "time": "15:00",
+            "title": "Padrão dos Descobrimentos e subida à Torre de Belém"
+          }
+        ]
+      },
+      {
+        "day": "Dia 3",
+        "title": "Chiado, Bairro Alto & LX Factory",
+        "events": [
+          {
+            "time": "10:00",
+            "title": "Exploração cultural pelo Chiado e Livraria Bertrand"
+          },
+          {
+            "time": "12:30",
+            "title": "Almoço no Mercado da Ribeira (Time Out Market)"
+          },
+          {
+            "time": "15:00",
+            "title": "Tarde alternativa de artes e design na LX Factory"
+          },
+          {
+            "time": "19:00",
+            "title": "Assistir ao pôr do sol no Miradouro de Santa Catarina"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "londres-3-dias",
+    "destinationSlug": "londres",
+    "title": "Roteiro Londres 3 dias: O Essencial da Realeza e Cultura",
+    "desc": "Um roteiro focado unindo os palácios reais de Westminster, museus gratuitos mundialmente famosos e os melhores pubs de Londres.",
+    "duration": 3,
+    "days": [
+      {
+        "day": "Dia 1",
+        "title": "Marcos de Westminster & London Eye",
+        "events": [
+          {
+            "time": "09:30",
+            "title": "Palácio de Buckingham e Troca da Guarda"
+          },
+          {
+            "time": "11:30",
+            "title": "Caminhada pelo St James's Park até Big Ben e Westminster"
+          },
+          {
+            "time": "13:30",
+            "title": "Almoço tradicional em um Pub britânico"
+          },
+          {
+            "time": "15:30",
+            "title": "Voo panorâmico na London Eye sobre o Rio Tâmisa"
+          },
+          {
+            "time": "20:00",
+            "title": "Jantar no dinâmico bairro de Soho"
+          }
+        ]
+      },
+      {
+        "day": "Dia 2",
+        "title": "A Torre de Londres, Pontes & Borough Market",
+        "events": [
+          {
+            "time": "09:00",
+            "title": "Visita à histórica Torre de Londres e Jóias da Coroa"
+          },
+          {
+            "time": "12:00",
+            "title": "Travessia icônica a pé pela Tower Bridge"
+          },
+          {
+            "time": "13:30",
+            "title": "Almoço gastronômico no Borough Market"
+          },
+          {
+            "time": "15:30",
+            "title": "Museu de Arte Moderna Tate Modern e Millennium Bridge"
+          },
+          {
+            "time": "19:30",
+            "title": "Jantar em Covent Garden"
+          }
+        ]
+      },
+      {
+        "day": "Dia 3",
+        "title": "British Museum & Charmes de Notting Hill",
+        "events": [
+          {
+            "time": "09:30",
+            "title": "Visita guiada ao British Museum"
+          },
+          {
+            "time": "13:00",
+            "title": "Almoço no elegante bairro de Kensington"
+          },
+          {
+            "time": "15:00",
+            "title": "Passeio pelas casas coloridas e feira de antiguidades de Notting Hill"
+          },
+          {
+            "time": "20:00",
+            "title": "Musical no West End"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "toquio-3-dias",
+    "destinationSlug": "toquio",
+    "title": "Roteiro Tóquio 3 dias: Tradição e Futurismo",
+    "desc": "O roteiro ideal para vivenciar o contraste fascinante entre os templos milenares de Asakusa e as luzes vibrantes de Shibuya e Akihabara.",
+    "duration": 3,
+    "days": [
+      {
+        "day": "Dia 1",
+        "title": "Asakusa Histórico & Skytree",
+        "events": [
+          {
+            "time": "09:00",
+            "title": "Visita ao Templo Senso-ji e rua comercial Nakamise"
+          },
+          {
+            "time": "13:00",
+            "title": "Almoço de tempura em restaurante centenário"
+          },
+          {
+            "time": "15:30",
+            "title": "Vista panorâmica do topo da Tokyo Skytree"
+          },
+          {
+            "time": "19:00",
+            "title": "Jantar de Ramen artesanal"
+          }
+        ]
+      },
+      {
+        "day": "Dia 2",
+        "title": "Shibuya & Harajuku",
+        "events": [
+          {
+            "time": "10:00",
+            "title": "Santuário Meiji Jingu e rua Takeshita em Harajuku"
+          },
+          {
+            "time": "13:00",
+            "title": "Almoço de sushi tradicional"
+          },
+          {
+            "time": "15:30",
+            "title": "Atravessar o Shibuya Crossing e subir ao Shibuya Sky no pôr do sol"
+          },
+          {
+            "time": "20:00",
+            "title": "Jantar nos becos de Omoide Yokocho em Shinjuku"
+          }
+        ]
+      },
+      {
+        "day": "Dia 3",
+        "title": "Arte Digital no teamLab & Akihabara",
+        "events": [
+          {
+            "time": "09:30",
+            "title": "Visita imersiva ao teamLab Planets em Toyosu"
+          },
+          {
+            "time": "13:00",
+            "title": "Almoço de peixes frescos no mercado Tsukiji Outer Market"
+          },
+          {
+            "time": "15:30",
+            "title": "Megalojas de eletrônicos e cultura otaku em Akihabara"
+          },
+          {
+            "time": "20:00",
+            "title": "Jantar de encerramento em Ginza"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -8,7 +8,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PlacesService } from '../places/places.service';
 import { UpdateTripDayDto } from './dto/update-trip-day.dto';
 import { CreateItineraryItemDto } from '../itinerary/dto/create-itinerary-item.dto';
-import { isTripLocked } from '../trips/trips.util';
 import { BaseTripStatus, Role } from '@prisma/client';
 import {
   recalculateDayTransits,
@@ -55,12 +54,6 @@ export class TripDaysService {
     );
     if (!isOwner && !isAdmin && !(allowGuest && isGuest)) {
       throw new ForbiddenException('Acesso negado');
-    }
-
-    if (!isAdmin && isTripLocked(tripDay.trip) && tripDay.dayNumber > 1) {
-      throw new ForbiddenException(
-        'O acesso e alteração de itens a partir do Dia 2 requer confirmação de pagamento.',
-      );
     }
 
     return tripDay;

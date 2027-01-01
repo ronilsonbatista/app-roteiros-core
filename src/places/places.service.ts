@@ -25,7 +25,6 @@ import {
 } from './saved-place-align.util';
 import { publicWebsiteUri } from './saved-website.util';
 import { readCoord } from '../itinerary/place-anchor.util';
-import { isTripLocked } from '../trips/trips.util';
 import {
   PLACE_PROVIDER_MANUAL,
   decodeManualPlaceId,
@@ -175,7 +174,26 @@ export class PlacesService {
     const q = (rawQuery ?? '').trim();
     if (q.length < 2) return { items: [] };
 
-    const predictions = await this.placesProvider.autocompletePlaces(q);
+    let predictions: Array<{
+      providerPlaceId: string;
+      name: string;
+      subtitle?: string;
+      types?: string[];
+    }> = [];
+    try {
+      predictions = await this.placesProvider.autocompletePlaces(q);
+    } catch (err: any) {
+      const geo = this.geocoder ? await this.geocoder.geocode(q) : null;
+      if (!geo) return { items: [] };
+      predictions = [
+        {
+          providerPlaceId: `manual:${encodeURIComponent(geo.name || q)}`,
+          name: geo.name || q,
+          subtitle: geo.formattedAddress,
+          types: ['locality'],
+        },
+      ];
+    }
     if (predictions.length === 0) return { items: [] };
 
     const names = predictions.map((p) => p.name).filter(Boolean);
@@ -845,12 +863,6 @@ export class PlacesService {
       throw new ForbiddenException(
         'Não autorizado. Você não é o dono desta viagem.',
       );
-
-    if (isTripLocked(item.tripDay.trip) && item.tripDay.dayNumber > 1) {
-      throw new ForbiddenException(
-        'O acesso e alteração de itens a partir do Dia 2 requer confirmação de pagamento.',
-      );
-    }
 
     const details = await this.resolvePlaceForSave(placeDto);
     const storedId = details.providerPlaceId || placeDto.providerPlaceId;

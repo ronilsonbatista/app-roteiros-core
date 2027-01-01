@@ -1,13 +1,5 @@
 import { CuratedContextResult } from '../curation/curation-retrieval.service';
 
-export interface GenerateItineraryInput {
-  destination: string;
-  numberOfDays: number;
-  travelProfile: any;
-  baseTrip?: any;
-  destinations?: any[];
-}
-
 export interface GuestDestinationInput {
   name: string;
   numberOfDays?: number;
@@ -41,6 +33,16 @@ export interface GenerateGuestItineraryInput {
   budgetLevel?: string;
   travelStyle?: string;
   curatedContext?: CuratedContextResult;
+  blogContext?: unknown;
+}
+
+export interface GenerateItineraryInput {
+  destination: string;
+  numberOfDays: number;
+  travelProfile: any;
+  baseTrip?: any;
+  destinations?: any[];
+  blogContext?: unknown;
 }
 
 export interface AIProviderResult {

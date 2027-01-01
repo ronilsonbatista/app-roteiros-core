@@ -13367,6 +13367,1148 @@
         ]
       }
     },
+    "/blog/guides": {
+      "get": {
+        "operationId": "SiteBlogPublicController_listGuides",
+        "parameters": [
+          {
+            "name": "visible",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Listar guias de destino do blog do site",
+        "tags": [
+          "Public - Blog do site"
+        ]
+      }
+    },
+    "/blog/guides/{slug}": {
+      "get": {
+        "operationId": "SiteBlogPublicController_getGuide",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Ler um guia de destino com todos os campos do site",
+        "tags": [
+          "Public - Blog do site"
+        ]
+      }
+    },
+    "/blog/destinations": {
+      "get": {
+        "operationId": "SiteBlogPublicController_listDestinations",
+        "parameters": [
+          {
+            "name": "visible",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Catálogo de destinos do site",
+        "tags": [
+          "Public - Blog do site"
+        ]
+      }
+    },
+    "/blog/destinations/{id}": {
+      "get": {
+        "operationId": "SiteBlogPublicController_getDestination",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Ler um destino do catálogo do site",
+        "tags": [
+          "Public - Blog do site"
+        ]
+      }
+    },
+    "/blog/cms-destinations": {
+      "get": {
+        "operationId": "SiteBlogPublicController_listCmsDestinations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Fichas CMS dos destinos do site",
+        "tags": [
+          "Public - Blog do site"
+        ]
+      }
+    },
+    "/blog/cms-destinations/{slug}": {
+      "get": {
+        "operationId": "SiteBlogPublicController_getCmsDestination",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Ler a ficha CMS de um destino",
+        "tags": [
+          "Public - Blog do site"
+        ]
+      }
+    },
+    "/blog/itineraries": {
+      "get": {
+        "operationId": "SiteBlogPublicController_listItineraries",
+        "parameters": [
+          {
+            "name": "destinationSlug",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Listar roteiros editoriais do blog do site",
+        "tags": [
+          "Public - Blog do site"
+        ]
+      }
+    },
+    "/blog/itineraries/{slug}": {
+      "get": {
+        "operationId": "SiteBlogPublicController_getItinerary",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Ler um roteiro editorial do blog do site",
+        "tags": [
+          "Public - Blog do site"
+        ]
+      }
+    },
+    "/blog/generation-context": {
+      "get": {
+        "operationId": "SiteBlogPublicController_generationContext",
+        "parameters": [
+          {
+            "name": "destinations",
+            "required": true,
+            "in": "query",
+            "description": "Destinos separados por vírgula, na ordem da viagem",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Conteúdo do blog usado como base da geração de roteiro",
+        "tags": [
+          "Public - Blog do site"
+        ]
+      }
+    },
+    "/admin/blog/guides": {
+      "get": {
+        "operationId": "SiteBlogAdminController_listGuides",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar guias do blog para edição",
+        "tags": [
+          "Admin - Blog do site"
+        ]
+      }
+    },
+    "/admin/blog/guides/{slug}": {
+      "put": {
+        "operationId": "SiteBlogAdminController_upsertGuide",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar ou atualizar um guia do blog",
+        "tags": [
+          "Admin - Blog do site"
+        ]
+      },
+      "delete": {
+        "operationId": "SiteBlogAdminController_deleteGuide",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover um guia do blog",
+        "tags": [
+          "Admin - Blog do site"
+        ]
+      }
+    },
+    "/admin/blog/destinations": {
+      "get": {
+        "operationId": "SiteBlogAdminController_listDestinations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar o catálogo de destinos do site",
+        "tags": [
+          "Admin - Blog do site"
+        ]
+      }
+    },
+    "/admin/blog/destinations/{id}": {
+      "put": {
+        "operationId": "SiteBlogAdminController_upsertDestination",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar ou atualizar um destino do catálogo",
+        "tags": [
+          "Admin - Blog do site"
+        ]
+      }
+    },
+    "/admin/blog/cms-destinations": {
+      "get": {
+        "operationId": "SiteBlogAdminController_listCms",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar fichas CMS dos destinos",
+        "tags": [
+          "Admin - Blog do site"
+        ]
+      }
+    },
+    "/admin/blog/cms-destinations/{slug}": {
+      "put": {
+        "operationId": "SiteBlogAdminController_upsertCms",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar ou atualizar uma ficha CMS de destino",
+        "tags": [
+          "Admin - Blog do site"
+        ]
+      }
+    },
+    "/admin/blog/itineraries": {
+      "get": {
+        "operationId": "SiteBlogAdminController_listItineraries",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar roteiros editoriais do blog",
+        "tags": [
+          "Admin - Blog do site"
+        ]
+      }
+    },
+    "/admin/blog/itineraries/{slug}": {
+      "put": {
+        "operationId": "SiteBlogAdminController_upsertItinerary",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar ou atualizar um roteiro editorial do blog",
+        "tags": [
+          "Admin - Blog do site"
+        ]
+      },
+      "delete": {
+        "operationId": "SiteBlogAdminController_deleteItinerary",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2026-12-02T12:00:00.000Z"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "timestamp"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro padrão da API (GlobalExceptionFilter)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover um roteiro editorial do blog",
+        "tags": [
+          "Admin - Blog do site"
+        ]
+      }
+    },
     "/users/me/travel-profile": {
       "post": {
         "operationId": "UserTravelProfileController_create",
@@ -16546,7 +17688,7 @@
     },
     "/planning-sessions/{id}/preview": {
       "get": {
-        "description": "Retorna projeção segura contendo apenas o Dia 1 totalmente liberado com atividades, metadados mínimos dos dias bloqueados (sem conteúdo privado) e oferta de desbloqueio com preço por duração (faixas BRL no Core).",
+        "description": "Retorna todos os dias do roteiro gerado com atividades completas e a oferta de desbloqueio com preço por duração (faixas BRL no Core).",
         "operationId": "PlanningController_getPreview",
         "parameters": [
           {
@@ -21682,6 +22824,22 @@
             "type": "string",
             "example": "Dicas práticas para sua primeira viagem a Roma."
           },
+          "excerpt": {
+            "type": "string",
+            "example": "Entenda a diferença entre as massas romanas."
+          },
+          "readTime": {
+            "type": "string",
+            "example": "4 min"
+          },
+          "displayDate": {
+            "type": "string",
+            "example": "15 Junho 2026"
+          },
+          "image": {
+            "type": "string",
+            "example": "/assets/greece.png"
+          },
           "content": {
             "type": "string",
             "example": "<p>Conteúdo completo do artigo...</p>"
@@ -21764,6 +22922,18 @@
             "example": "roteiro-5-dias-roma"
           },
           "summary": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "readTime": {
+            "type": "string"
+          },
+          "displayDate": {
+            "type": "string"
+          },
+          "image": {
             "type": "string"
           },
           "content": {
@@ -25204,8 +26374,8 @@
         "properties": {
           "visibleDayCount": {
             "type": "number",
-            "example": 1,
-            "description": "Número de dias totalmente liberados no preview"
+            "example": 20,
+            "description": "Número de dias devolvidos com atividades no preview"
           },
           "autoPaywallDelaySeconds": {
             "type": "number",

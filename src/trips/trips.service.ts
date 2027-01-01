@@ -13,7 +13,6 @@ import { CreateTripDto } from './dto/create-trip.dto';
 import { UpdateTripDto } from './dto/update-trip.dto';
 import { UpsertAccommodationDto } from './dto/upsert-accommodation.dto';
 import { CreateTripDayDto } from '../trip-days/dto/create-trip-day.dto';
-import { isTripLocked } from './trips.util';
 import { Role } from '@prisma/client';
 import {
   isCollapsedTimeLabel,
@@ -104,9 +103,6 @@ export class TripsService {
     await this.fillMissingCoordinates(trip);
     await this.repairCollapsedDayTimes(trip);
 
-    // Check if this trip is a paid product trip subject to entitlement gating
-    const isLocked = isTripLocked(trip);
-
     // Remove internal relations before returning
     const { participants, createdFromGuestJourneys, purchases, ...tripData } =
       trip;
@@ -116,22 +112,6 @@ export class TripsService {
       isGuest: isViewer,
       isOwner,
     });
-
-    if (isLocked) {
-      // Server-side gating: Only Day 1 items are returned for preview. Days 2+ items are stripped.
-      const gatedDays = tripData.days.map((day, idx) => {
-        if (day.dayNumber === 1 || idx === 0) {
-          return day;
-        }
-        return {
-          ...day,
-          items: [], // Strip items for locked days
-        };
-      });
-      const gated = { ...tripData, days: gatedDays };
-      await this.placesService.attachTripItemPhotos?.(gated);
-      return withGuestFlag(gated);
-    }
 
     await this.placesService.attachTripItemPhotos?.(tripData);
     return withGuestFlag(tripData);

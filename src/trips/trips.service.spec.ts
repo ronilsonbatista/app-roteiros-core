@@ -124,15 +124,16 @@ describe('TripsService Entitlement & Security Audit (Phase M.1)', () => {
       ],
     };
 
-    it('1. Owner + Unpaid: Day 1 preview items visible, Day 2+ items stripped', async () => {
+    it('1. Owner + Unpaid: every day keeps its items', async () => {
       mockPrismaService.trip.findUnique.mockResolvedValue(mockUnpaidProductTrip);
 
       const result = await service.findOne(ownerUserId, 'trip_unpaid_1');
 
       expect(result.days.length).toBe(2);
-      expect(result.days[0].items.length).toBe(1); // Day 1 visible preview
+      expect(result.days[0].items.length).toBe(1);
       expect(result.days[0].items[0].title).toBe('Torre Eiffel');
-      expect(result.days[1].items.length).toBe(0); // Day 2+ stripped
+      expect(result.days[1].items.length).toBe(1);
+      expect(result.days[1].items[0].title).toBe('Mona Lisa (Premium)');
     });
 
     it('2. Owner + PAID: All days and items returned 100%', async () => {

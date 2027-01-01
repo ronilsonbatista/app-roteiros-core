@@ -12,6 +12,7 @@ import {
   buildGuestDayCalendar,
   resolveGuestJourneyDayCount,
 } from '../../planning/guest-journey-calendar';
+import { findIncompleteWindowDays } from '../day-window.util';
 
 export function inferCurrency(destinationName?: string): string | null {
   const norm = (destinationName || '')
@@ -180,6 +181,12 @@ export class OpenAIProvider implements AIProvider {
       input.destination,
       input.numberOfDays,
     );
+    const incomplete = findIncompleteWindowDays(normalizedDays);
+    if (incomplete.length > 0) {
+      throw new BadRequestException(
+        `O roteiro não cobriu 09:00–20:00 nos dias ${incomplete.join(', ')}.`,
+      );
+    }
 
     return {
       rawResponse: content,
@@ -263,6 +270,22 @@ export class OpenAIProvider implements AIProvider {
         primaryDest,
         totalDays,
       );
+      const incomplete = findIncompleteWindowDays(normalizedDays, {
+        arrivalTime: input.destinations?.[0]?.arrivalTime,
+        departureTime:
+          input.destinations?.[input.destinations.length - 1]?.departureTime,
+      });
+      if (incomplete.length > 0) {
+        this.logger.warn(
+          `Geração Guest com dias fora da janela 09:00–20:00: ${incomplete.join(', ')} (tentativa ${attempt}/${maxAttempts}).`,
+        );
+        if (attempt >= maxAttempts) {
+          throw new BadRequestException(
+            `O roteiro Guest não cobriu 09:00–20:00 nos dias ${incomplete.join(', ')}.`,
+          );
+        }
+        continue;
+      }
 
       return {
         rawResponse: content,
@@ -342,6 +365,13 @@ export class OpenAIProvider implements AIProvider {
             if (!d.destination) d.destination = chunk.city || destination;
             processedDays.push(d);
           });
+
+          const incompleteChunk = findIncompleteWindowDays(processedDays);
+          if (incompleteChunk.length > 0) {
+            throw new Error(
+              `Dias ${incompleteChunk.join(', ')} sem programação completa das 09:00 às 20:00`,
+            );
+          }
 
           this.logger.log(
             `Etapa Dias ${chunk.startDay} a ${chunk.endDay} (${chunk.city || destination}) concluída com sucesso!`,
@@ -441,6 +471,13 @@ export class OpenAIProvider implements AIProvider {
               if (!d.destination) d.destination = chunk.city;
               processedDays.push(d);
             });
+
+            const incomplete = findIncompleteWindowDays(processedDays);
+            if (incomplete.length > 0) {
+              throw new Error(
+                `Dias ${incomplete.join(', ')} sem programação completa das 09:00 às 20:00`,
+              );
+            }
 
             this.logger.log(
               `Etapa Guest Dias ${chunk.startDay} a ${chunk.endDay} (${chunk.city}) concluída!`,
@@ -717,13 +754,13 @@ export class OpenAIProvider implements AIProvider {
     return `Você é o Especialista Chefe em Roteiros e Curador de Viagens da 2GO.
 Sua missão é criar roteiros de viagem personalizados, cronologicamente precisos, harmoniosos e altamente acionáveis para qualquer destino do mundo, integrando prioritariamente o acervo curado da biblioteca 2GO com a inteligência do modelo.
 
-DIRETRIZES DE ESTRUTURA DIÁRIA (GRADE HORA A HORA ATÉ O JANTAR — OBRIGATÓRIO):
-Organize cada dia com uma programação contínua, rica e sequencial da manhã até a noite:
-1. CAFÉ DA MANHÃ (início da janela, ex: 08:30 - 09:30): Parada matinal para café/refeição em cafeteria ou bistrô local autêntico (priorize indicação da biblioteca 2GO se couber na faixa/horário, ou sugestão local autêntica da IA).
-2. BLOCO DA MANHÃ: Pelo menos 3 atrações ou atividades culturais/históricas/passeios marcantes (priorize fortemente a biblioteca 2GO).
-3. ALMOÇO (meio do dia, ex: 12:45 - 14:15): Restaurante para almoço em horário apropriado, alinhado à gastronomia local e ao orçamento do viajante (priorize restaurante da biblioteca 2GO).
-4. BLOCO DA TARDE: Pelo menos 2 atrações ou experiências à tarde (priorize a biblioteca 2GO).
-5. JANTAR (OBRIGATÓRIO, ex: 20:00 - 21:45): Restaurante para jantar memorável (o dia NÃO acaba à tarde; deve ir continuamente até a noite com um jantar bem indicado).
+DIRETRIZES DE ESTRUTURA DIÁRIA (OBRIGATÓRIO, DAS 09:00 ÀS 20:00):
+Cada dia precisa de programação contínua e completa das 09:00 às 20:00. O primeiro item começa às 09:00 e o último termina às 20:00 ou depois, salvo chegada depois das 09:00 ou partida antes das 20:00.
+1. CAFÉ DA MANHÃ às 09:00: cafeteria ou bistrô local autêntico.
+2. BLOCO DA MANHÃ: atrações ou passeios depois do café.
+3. ALMOÇO no meio do dia.
+4. BLOCO DA TARDE: atrações ou experiências.
+5. JANTAR até 20:00: o dia não termina à tarde. O último horário do dia cobre 20:00.
 
 INTEGRAÇÃO COM A BIBLIOTECA 2GO (PRIORIDADE ABSOLUTA):
 - Quando houver atrações e restaurantes cadastrados na biblioteca 2GO informados no contexto, você DEVE priorizá-los e incluí-los no roteiro.
@@ -734,7 +771,7 @@ INTEGRAÇÃO COM A BIBLIOTECA 2GO (PRIORIDADE ABSOLUTA):
 REGRAS DE CONTEÚDO PARA CADA ATIVIDADE:
 - title: Nome específico, autêntico e real do local ou experiência (NUNCA genérico como "Visitar um museu" ou "Almoço em restaurante local").
 - category: Exclusivamente um dos ENUMs: TOURIST_ATTRACTION, MUSEUM, RESTAURANT, CAFE, BAR, BEACH, PARK, SHOPPING, EXPERIENCE, TRANSPORT, EVENT, NIGHTLIFE, FREE_ACTIVITY, PAID_ACTIVITY.
-- timeLabel: Faixa horária sequencial e realista (ex: "09:00 - 10:30", "12:30 - 14:00"). Respeite a janela diária informada.
+- timeLabel: Faixa horária sequencial e realista (ex: "09:00 - 10:30", "12:30 - 14:00", "19:00 - 20:00"). A janela diária é 09:00–20:00.
 - duration: Duração em minutos inteiros (ex: 45, 60, 90, 120).
 - period: "Manhã", "Almoço", "Tarde", "Pausa", "Jantar" ou "Noite".
 - location: Endereço completo, bairro ou referência geográfica verificável no destino.
@@ -763,7 +800,7 @@ IMPORTANTE:
         {
           "title": "Nome Exato do Local ou Experiência",
           "category": "CAFE",
-          "timeLabel": "08:30 - 09:30",
+          "timeLabel": "09:00 - 10:00",
           "duration": 60,
           "period": "Manhã",
           "location": "Rua / Bairro / Cidade",
@@ -783,6 +820,66 @@ IMPORTANTE:
 
   private getGuestSystemPrompt(): string {
     return this.getSystemPrompt();
+  }
+
+  private formatBlogContext(blogContext: unknown, city?: string): string {
+    const destinations = (blogContext as any)?.destinations;
+    if (!Array.isArray(destinations) || destinations.length === 0) return '';
+    const selected = city
+      ? destinations.filter((entry: any) =>
+          String(entry?.destination || '')
+            .toLowerCase()
+            .includes(String(city).toLowerCase()) ||
+          String(city)
+            .toLowerCase()
+            .includes(String(entry?.destination || '').toLowerCase()),
+        )
+      : destinations;
+    const rows = selected.length ? selected : destinations;
+    let text =
+      '\n### BLOG DO SITE 2GO (BASE OBRIGATÓRIA — leia e mescle com o questionário):\n';
+    for (const entry of rows) {
+      text += `\nDestino do blog: ${entry.destination}\n`;
+      for (const guide of entry.guides || []) {
+        text += `Guia: ${guide.title || guide.city}\n`;
+        if (guide.summaryText) text += `${guide.summaryText}\n`;
+        if (guide.intro) text += `${guide.intro}\n`;
+        if (guide.idealDays) text += `Duração sugerida: ${guide.idealDays}\n`;
+        for (const attraction of guide.attractions || []) {
+          text += `- Atração: ${attraction.name}. ${attraction.desc || ''} ${attraction.tip2GO || ''}\n`;
+        }
+        for (const day of guide.suggestedItinerary || []) {
+          text += `- ${day.day}: ${day.title}. ${day.details || ''}\n`;
+        }
+        if (Array.isArray(guide.gastronomy)) {
+          text += `Gastronomia: ${guide.gastronomy.join('; ')}\n`;
+        }
+      }
+      for (const cms of entry.cmsDestinations || []) {
+        text += `Ficha: ${cms.name}. ${cms.longDescription || cms.description || ''}\n`;
+        for (const attraction of cms.attractions || []) {
+          text += `- ${attraction.title}: ${attraction.desc || ''}\n`;
+        }
+        for (const restaurant of cms.restaurants || []) {
+          text += `- Restaurante: ${restaurant.name}. ${restaurant.desc || ''}\n`;
+        }
+      }
+      for (const itinerary of entry.itineraries || []) {
+        text += `Roteiro do blog: ${itinerary.title}. ${itinerary.desc || ''}\n`;
+        for (const day of itinerary.days || []) {
+          const events = (day.events || [])
+            .map((event: any) => `${event.time} ${event.title}`)
+            .join('; ');
+          text += `- ${day.day} ${day.title}: ${events}\n`;
+        }
+      }
+      for (const post of entry.blogPosts || []) {
+        text += `Artigo: ${post.title}. ${post.excerpt || ''} ${post.content || ''}\n`;
+      }
+    }
+    text +=
+      '\nUse esses lugares, bairros e ritmos como base. A OpenAI monta o plano final, completo, das 09:00 às 20:00.\n';
+    return text;
   }
 
   private buildPrompt(input: GenerateItineraryInput): string {
@@ -812,6 +909,8 @@ IMPORTANTE:
       }
       prompt += `\n`;
     }
+
+    prompt += this.formatBlogContext(input.blogContext);
 
     if (baseTrip) {
       prompt += `### Referência Curada Base (BaseTrip):\n`;
@@ -870,9 +969,11 @@ IMPORTANTE:
 
     const currencyInstruction = localCurrency ? `cost em ${localCurrency}, currency="${localCurrency}"` : `cost em moeda local, currency no código ISO oficial do destino`;
 
+    prompt += this.formatBlogContext(input.blogContext, chunk.city);
+
     prompt += `\nCOMANDO:
 Gere EXATAMENTE ${expectedDaysCount} dias no JSON: começando no dayNumber ${chunk.startDay} até o dayNumber ${chunk.endDay}.
-Cada dia deve conter uma programação completa, sequencial e harmoniosa: refeições bem posicionadas (café da manhã, almoço, jantar) e atividades/atrações culturais, gastronômicas ou de lazer que respeitem a janela de atividades e os interesses do viajante, sem sobreposição horária.
+Cada dia deve começar às 09:00 e seguir completo até 20:00, com refeições e atrações sem sobreposição horária.
 Todos com timeLabel sequencial, duration em minutos, ${currencyInstruction}, e notes detalhadas com deslocamento, regras de reserva e alternativas.`;
 
     return prompt;
@@ -954,6 +1055,8 @@ Todos com timeLabel sequencial, duration em minutos, ${currencyInstruction}, e n
       ? `- Moeda local para estimativas: ${localCurrency}\n\n`
       : `- Moeda local para estimativas: identifique a moeda oficial (código ISO) de cada destino informado.\n\n`;
 
+    prompt += this.formatBlogContext(input.blogContext);
+
     if (curatedContext && curatedContext.destinations) {
       prompt += `### BIBLIOTECA DE CURADORIA 2GO (INDICAÇÕES PRÓPRIAS E SESSÃO ESCRITA):\n`;
       for (const destCtx of curatedContext.destinations) {
@@ -989,7 +1092,7 @@ Todos com timeLabel sequencial, duration em minutos, ${currencyInstruction}, e n
     }
 
     prompt += `\nCOMANDOS OBRIGATÓRIOS PARA CADA DIA:
-1. Monte uma grade cronológica contínua HORA A HORA até o jantar (café da manhã, ≥3 atrações de manhã, almoço, ≥2 atrações de tarde e jantar obrigatório). O dia NÃO termina à tarde!
+1. Cada dia começa às 09:00 e termina às 20:00, com atividades contínuas. Use o conteúdo do blog do destino como base e mescle com o questionário e a ordem dos destinos.
 2. Incorpore prioritariamente as atrações e restaurantes acima da Biblioteca 2GO (com seus nomes e endereços exatos).
 3. Para itens da Biblioteca 2GO, defina sourceType="BASE_TRIP" e sourceId="[id da biblioteca]". Para novos itens sugeridos pela IA, defina sourceType="AI", sourceId=null, providerPlaceId=null (SEM Place IDs inventados).
 4. Retorne a resposta exclusivamente no JSON estruturado com horários sequenciais realistas.
@@ -1029,6 +1132,8 @@ Todos com timeLabel sequencial, duration em minutos, ${currencyInstruction}, e n
       prompt += `- Janela de atividades: ${activityHours.startTime || '09:00'} às ${activityHours.endTime || '18:30'}\n`;
     }
     prompt += `\n`;
+
+    prompt += this.formatBlogContext(input.blogContext, chunk.city);
 
     if (input.curatedContext && input.curatedContext.destinations) {
       const destCtx = input.curatedContext.destinations.find(
@@ -1079,7 +1184,7 @@ Todos com timeLabel sequencial, duration em minutos, ${currencyInstruction}, e n
 
     prompt += `\nCOMANDO:
 Gere EXATAMENTE ${expectedDaysCount} dias no JSON: começando no dayNumber ${chunk.startDay} até o dayNumber ${chunk.endDay}.
-Cada dia deve cobrir uma grade contínua HORA A HORA até o jantar (café da manhã, ≥3 atrações manhã, almoço, ≥2 atrações tarde e jantar obrigatório). O dia NÃO pode acabar à tarde!
+Cada dia começa às 09:00 e termina às 20:00, com atividades contínuas. Use o blog do destino como base.
 Priorize fortemente as atrações e restaurantes da Biblioteca 2GO (marcando sourceType="BASE_TRIP" e sourceId="[id]").
 Sem Place IDs sintéticos (providerPlaceId deve ser nulo se não veio da biblioteca).
 Todos os itens com timeLabel sequencial, duration em minutos, ${currencyInstruction} e notes práticas.`;

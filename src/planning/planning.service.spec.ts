@@ -528,11 +528,11 @@ describe('PlanningService', () => {
       );
 
       expect(result.summary.totalDays).toBe(16);
-      expect(result.visibleDays).toHaveLength(1);
-      expect(result.lockedDays).toHaveLength(15);
+      expect(result.visibleDays).toHaveLength(16);
+      expect(result.lockedDays).toHaveLength(0);
       expect(result.visibleDays[0].date).toBe('2026-12-10');
       expect(result.visibleDays[0].destination).toBe('Paris');
-      expect(result.lockedDays[0].date).toBe('2026-12-11');
+      expect(result.visibleDays[1].date).toBe('2026-12-11');
       expect(result.unlockOffer.tier).toBe('FROM_13');
       expect(result.unlockOffer.amount).toBe(139.9);
       expect(result.unlockOffer.days).toBe(16);
@@ -588,7 +588,7 @@ describe('PlanningService', () => {
       expect(prismaMock.guestJourney.update).toHaveBeenCalled();
     });
 
-    it('SERVER-SIDE ANTI-LEAKAGE: should return Day 1 visible and ZERO private activity content for locked days in JSON', async () => {
+    it('returns every generated day with its activities', async () => {
       const readyJourney = {
         id: 'journey-preview-123',
         status: GuestJourneyStatus.PREVIEW_READY,
@@ -610,10 +610,9 @@ describe('PlanningService', () => {
 
       expect(result.id).toBe('journey-preview-123');
       expect(result.status).toBe(GuestJourneyStatus.PREVIEW_READY);
-      expect(result.visibleDays).toHaveLength(1);
-      expect(result.lockedDays).toHaveLength(2);
+      expect(result.visibleDays).toHaveLength(3);
+      expect(result.lockedDays).toHaveLength(0);
 
-      // Check Visible Day 1
       expect(result.visibleDays[0].dayNumber).toBe(1);
       expect(result.visibleDays[0].activities[0].title).toBe('Coliseu');
       expect(result.visibleDays[0].activities[0].sourceType).toBe('BASE_ATTRACTION');
@@ -621,21 +620,12 @@ describe('PlanningService', () => {
       expect(result.visibleDays[0].activities[0].latitude).toBe(41.8902);
       expect(result.visibleDays[0].activities[0].longitude).toBe(12.4922);
 
-      // Check Locked Days (Day 2 & 3) minimal metadata
-      expect(result.lockedDays[0].dayNumber).toBe(2);
-      expect(result.lockedDays[0].locked).toBe(true);
-      expect(result.lockedDays[0]).not.toHaveProperty('activities');
-      expect(result.lockedDays[1].dayNumber).toBe(3);
-      expect(result.lockedDays[1].locked).toBe(true);
-      expect(result.lockedDays[1]).not.toHaveProperty('activities');
+      expect(result.visibleDays[1].activities.length).toBeGreaterThan(0);
+      expect(result.visibleDays[2].activities.length).toBeGreaterThan(0);
 
-      // CRITICAL ANTI-LEAKAGE ASSERTION: Serialized JSON MUST NOT CONTAIN locked day titles/activities
       const serializedJson = JSON.stringify(result);
       expect(serializedJson).toContain('Coliseu');
-      expect(serializedJson).not.toContain('Museu do Louvre Secreto de Roma');
-      expect(serializedJson).not.toContain('Torre Eiffel Romana');
-      expect(serializedJson).not.toContain('Galeria privada e secreta');
-      expect(serializedJson).not.toContain('Jantar romântico secreto');
+      expect(serializedJson).toContain('Museu do Louvre Secreto de Roma');
     });
 
     it('POLICY CONFIGURABILITY: should respect visibleDayCount when policy is changed in Core', async () => {
@@ -658,8 +648,7 @@ describe('PlanningService', () => {
       expect(result.visibleDays).toHaveLength(2);
       expect(result.lockedDays).toHaveLength(1);
 
-      // Reset policy to 1 day default
-      service.setVisibleDayCountConfig(1);
+      service.setVisibleDayCountConfig(Number.POSITIVE_INFINITY);
     });
 
     it('PRODUCT OFFER: should load active product from database or use available=false fallback if missing', async () => {

@@ -24,6 +24,7 @@ import { HealthModule } from './health/health.module';
 import { PlanningModule } from './planning/planning.module';
 import { HomeModule } from './home/home.module';
 import { ImageBankModule } from './image-bank/image-bank.module';
+import { SiteBlogModule } from './site-blog/site-blog.module';
 
 @Module({
   imports: [
@@ -63,6 +64,7 @@ import { ImageBankModule } from './image-bank/image-bank.module';
     PlanningModule,
     HomeModule,
     ImageBankModule.register(),
+    SiteBlogModule,
   ],
   controllers: [AppController],
   providers: [

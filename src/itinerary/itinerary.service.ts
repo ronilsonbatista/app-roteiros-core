@@ -19,7 +19,6 @@ import { PinMealDto } from './dto/pin-meal.dto';
 import {
   AlternativesQueryDto,
 } from './dto/alternatives-query.dto';
-import { isTripLocked } from '../trips/trips.util';
 import {
   BaseTripStatus,
   ItineraryCategory,
@@ -95,16 +94,6 @@ export class ItineraryService {
     );
     if (!isOwner && !isAdmin && !isGuest) {
       throw new ForbiddenException('Acesso negado');
-    }
-
-    if (
-      !isAdmin &&
-      isTripLocked(item.tripDay.trip) &&
-      item.tripDay.dayNumber > 1
-    ) {
-      throw new ForbiddenException(
-        'O acesso e alteração de itens a partir do Dia 2 requer confirmação de pagamento.',
-      );
     }
 
     return item;

@@ -19,7 +19,7 @@ export class PlanningPreviewSummaryDto {
 }
 
 export class PlanningPreviewPolicyDto {
-  @ApiProperty({ example: 1, description: 'Número de dias totalmente liberados no preview' })
+  @ApiProperty({ example: 20, description: 'Número de dias devolvidos com atividades no preview' })
   visibleDayCount: number;
 
   @ApiProperty({ example: 10, description: 'Delay em segundos para exibição automática do Paywall no cliente' })

@@ -91,9 +91,13 @@ export class BlogService {
       data: {
         title: dto.title,
         slug,
-        summary: dto.summary,
+        summary: dto.summary || dto.excerpt,
+        excerpt: dto.excerpt || dto.summary,
         content: dto.content,
-        coverImage: dto.coverImage,
+        coverImage: dto.coverImage || dto.image,
+        image: dto.image || dto.coverImage,
+        readTime: dto.readTime,
+        displayDate: dto.displayDate,
         category: dto.category || 'Dicas de Viagem',
         tags: dto.tags || [],
         relatedDestinations: dto.relatedDestinations || [],
@@ -125,8 +129,12 @@ export class BlogService {
         title: dto.title,
         ...(slug ? { slug } : {}),
         summary: dto.summary,
+        excerpt: dto.excerpt,
         content: dto.content,
         coverImage: dto.coverImage,
+        image: dto.image,
+        readTime: dto.readTime,
+        displayDate: dto.displayDate,
         category: dto.category,
         tags: dto.tags,
         relatedDestinations: dto.relatedDestinations,
@@ -188,20 +196,32 @@ export class BlogService {
           title: true,
           slug: true,
           summary: true,
+          excerpt: true,
+          content: true,
           coverImage: true,
+          image: true,
+          readTime: true,
+          displayDate: true,
           category: true,
           tags: true,
+          relatedDestinations: true,
           authorName: true,
           publishedAt: true,
           seoTitle: true,
           seoDescription: true,
+          canonicalUrl: true,
         },
       }),
       this.prisma.blogPost.count({ where }),
     ]);
 
     return {
-      data,
+      data: data.map((post) => ({
+        ...post,
+        excerpt: post.excerpt || post.summary || '',
+        date: post.displayDate || '',
+        image: post.image || post.coverImage || '',
+      })),
       meta: {
         total,
         page,
@@ -225,6 +245,11 @@ export class BlogService {
       throw new NotFoundException('Artigo não encontrado ou indisponível.');
     }
 
-    return post;
+    return {
+      ...post,
+      excerpt: post.excerpt || post.summary || '',
+      date: post.displayDate || '',
+      image: post.image || post.coverImage || '',
+    };
   }
 }

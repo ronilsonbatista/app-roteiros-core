@@ -47,7 +47,7 @@ export class PlanningService {
   private readonly logger = new Logger(PlanningService.name);
 
   // Configurable policy settings in Core (Admin Policy Gaps registered)
-  private visibleDayCountConfig = 1;
+  private visibleDayCountConfig = Number.POSITIVE_INFINITY;
   private autoPaywallDelaySecondsConfig = 10;
 
   constructor(
@@ -537,9 +537,11 @@ export class PlanningService {
       coverImageUrl,
     };
 
-    const visibleDayCount = this.visibleDayCountConfig;
+    const visibleDayCount = Number.isFinite(this.visibleDayCountConfig)
+      ? this.visibleDayCountConfig
+      : allDays.length;
 
-    // SERVER-SIDE FILTERING: Visible Days
+    // Todos os dias voltam com atividades. O corte que escondia o dia 2+ foi removido.
     const visibleDays: PlanningVisibleDayDto[] = allDays
       .slice(0, visibleDayCount)
       .map((day: any, idx: number) => ({
