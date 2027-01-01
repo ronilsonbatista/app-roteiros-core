@@ -123,6 +123,45 @@ describe('ItineraryService (Phase 3 Controls & Substitutions)', () => {
       expect(result.ticketStatus).toBe(TicketStatus.TICKET_REQUIRED);
     });
 
+    it('devolve a foto gravada da refeição escolhida', async () => {
+      prismaMock.itineraryItem.findUnique.mockResolvedValue({
+        id: 'item-margutta',
+        title: 'Ristorante Il Margutta RistorArte',
+        description: 'Vegetariano',
+        location: 'Via Margutta, 118, Roma',
+        latitude: 41.909,
+        longitude: 12.479,
+        category: 'RESTAURANT',
+        providerPlaceId: 'fsq-margutta',
+        externalLink: 'https://core.example/uploads/place-photos/margutta.jpg',
+        tripDay: {
+          dayNumber: 1,
+          trip: {
+            userId: 'user-1',
+            createdFromGuestJourneys: [],
+            purchases: [],
+          },
+        },
+      });
+      placesServiceMock.getPlaceDetails.mockRejectedValue(
+        new Error('provider down'),
+      );
+
+      const result = await service.findOne(
+        { userId: 'user-1' },
+        'item-margutta',
+      );
+
+      expect(result.imageUrl).toBe(
+        'https://core.example/uploads/place-photos/margutta.jpg',
+      );
+      expect(result.verifiedDetails.photos).toEqual([
+        expect.objectContaining({
+          photoUri: 'https://core.example/uploads/place-photos/margutta.jpg',
+        }),
+      ]);
+    });
+
     it('devolve o lugar salvo quando o item não tem providerPlaceId', async () => {
       const mockItem = {
         id: 'item-plain',

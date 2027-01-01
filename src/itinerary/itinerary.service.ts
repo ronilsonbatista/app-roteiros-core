@@ -188,9 +188,22 @@ export class ItineraryService {
     const photoName = isGenericMealTitle(item.title)
       ? item.location || item.title
       : item.title;
+    const savedPhoto = savedMealPhotoUrl(item.externalLink);
     if (
-      !isFoodCategory(item.category) &&
-      !(verifiedDetails.photos || []).some((photo: { photoUri?: string }) => photo?.photoUri)
+      savedPhoto &&
+      !(verifiedDetails.photos || []).some(
+        (photo: { photoUri?: string }) => photo?.photoUri,
+      )
+    ) {
+      verifiedDetails.photos = [{ photoUri: savedPhoto }];
+    }
+    const namedMeal =
+      isFoodCategory(item.category) && !isGenericMealTitle(item.title);
+    if (
+      (!isFoodCategory(item.category) || namedMeal) &&
+      !(verifiedDetails.photos || []).some(
+        (photo: { photoUri?: string }) => photo?.photoUri,
+      )
     ) {
       const photo = await this.placesService.resolveFreePhoto?.({
         name: photoName,
@@ -202,8 +215,16 @@ export class ItineraryService {
       if (photo) verifiedDetails.photos = [photo];
     }
 
+    const imageUrl =
+      (verifiedDetails.photos || []).find(
+        (photo: { photoUri?: string }) => photo?.photoUri,
+      )?.photoUri ||
+      savedPhoto ||
+      null;
+
     return {
       ...item,
+      imageUrl,
       verifiedDetails,
     };
   }
@@ -1047,4 +1068,20 @@ function resolveMealSlot(
     return { title: 'Café da manhã', category: ItineraryCategory.CAFE };
   }
   return { title: 'Almoço', category: ItineraryCategory.RESTAURANT };
+}
+
+function savedMealPhotoUrl(raw?: string | null): string | null {
+  const link = String(raw || '').trim();
+  if (!/^https?:\/\//i.test(link)) return null;
+  const lower = link.toLowerCase();
+  if (
+    lower.includes('place-photos') ||
+    lower.includes('/uploads/') ||
+    lower.includes('4sqi.net') ||
+    lower.includes('wikimedia.org') ||
+    /\.(jpg|jpeg|png|webp)(\?|$)/i.test(lower)
+  ) {
+    return link;
+  }
+  return null;
 }

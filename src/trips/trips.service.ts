@@ -780,18 +780,45 @@ export class TripsService {
             },
           }
         : undefined;
+      const queries = [
+        query,
+        [stay.address, destination]
+          .map((part) => String(part || '').trim())
+          .filter(Boolean)
+          .join(', '),
+        [stay.name, destination]
+          .map((part) => String(part || '').trim())
+          .filter(Boolean)
+          .join(', '),
+      ].filter(
+        (item, index, all) => item.length >= 3 && all.indexOf(item) === index,
+      );
       try {
-        const geocoded = await this.placesService.geocodeSavedPlace?.(
-          query,
-          bias?.locationBias,
-          { requireNameMatch: false },
-        );
-        const hits = geocoded
-          ? [geocoded]
-          : await this.placesService.searchPlaces(query, bias);
-        const hit = (hits || []).find((place) =>
-          isNearAnchor(readCoord(place?.latitude, place?.longitude), tripAnchor),
-        );
+        let hit: {
+          latitude?: unknown;
+          longitude?: unknown;
+          providerPlaceId?: string | null;
+        } | null = null;
+        for (const attempt of queries) {
+          const geocoded = await this.placesService.geocodeSavedPlace?.(
+            attempt,
+            bias?.locationBias,
+            { requireNameMatch: false },
+          );
+          const hits = geocoded
+            ? [geocoded]
+            : await this.placesService
+                .searchPlaces(attempt, bias)
+                .catch(() => []);
+          hit =
+            (hits || []).find((place) =>
+              isNearAnchor(
+                readCoord(place?.latitude, place?.longitude),
+                tripAnchor,
+              ),
+            ) || null;
+          if (hit) break;
+        }
         if (hit) {
           const latitude = Number(hit.latitude);
           const longitude = Number(hit.longitude);
