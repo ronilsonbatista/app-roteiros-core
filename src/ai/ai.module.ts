@@ -6,9 +6,10 @@ import { OpenAIProvider } from './providers/openai.provider';
 import { CurationRetrievalService } from './curation/curation-retrieval.service';
 
 import { PlacesModule } from '../places/places.module';
+import { SiteBlogModule } from '../site-blog/site-blog.module';
 
 @Module({
-  imports: [PlacesModule],
+  imports: [PlacesModule, SiteBlogModule],
   providers: [AiService, OpenAIProvider, CurationRetrievalService],
   controllers: [AiController, AdminAiRequestsController],
   exports: [AiService, OpenAIProvider, CurationRetrievalService],

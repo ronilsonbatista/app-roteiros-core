@@ -9,6 +9,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import * as bcrypt from 'bcrypt';
 import 'dotenv/config';
+import { seedSiteBlogContent } from './seed-site-blog';
 
 /** Placeholder Home CRM tips (max 3 per destination). Grok job replaces later. */
 const PLACEHOLDER_TIPS: Array<{
@@ -173,6 +174,7 @@ const prisma = new PrismaClient({ adapter });
 
 async function main() {
   const isProduction = process.env.NODE_ENV === 'production';
+  await seedSiteBlogContent(prisma);
 
   // Seed Product ITINERARY_FULL_ACCESS - Guarded by USER GATE in Production
   const existingProduct = await prisma.product.findFirst({

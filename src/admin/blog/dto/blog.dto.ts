@@ -19,6 +19,26 @@ export class CreateBlogPostDto {
   @IsString()
   summary?: string;
 
+  @ApiPropertyOptional({ example: 'Entenda a diferença entre as massas romanas.' })
+  @IsOptional()
+  @IsString()
+  excerpt?: string;
+
+  @ApiPropertyOptional({ example: '4 min' })
+  @IsOptional()
+  @IsString()
+  readTime?: string;
+
+  @ApiPropertyOptional({ example: '15 Junho 2026' })
+  @IsOptional()
+  @IsString()
+  displayDate?: string;
+
+  @ApiPropertyOptional({ example: '/assets/greece.png' })
+  @IsOptional()
+  @IsString()
+  image?: string;
+
   @ApiProperty({ example: '<p>Conteúdo completo do artigo...</p>' })
   @IsString()
   content: string;
@@ -101,6 +121,26 @@ export class UpdateBlogPostDto {
   @IsOptional()
   @IsString()
   summary?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  excerpt?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  readTime?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  displayDate?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  image?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

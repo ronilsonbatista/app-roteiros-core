@@ -924,8 +924,12 @@ model BlogPost {
   title               String
   slug                String        @unique
   summary             String?
+  excerpt             String?
   content             String
   coverImage          String?
+  image               String?
+  readTime            String?
+  displayDate         String?
   category            String        @default("Dicas de Viagem")
   tags                String[]      @default([])
   relatedDestinations String[]      @default([])
@@ -1097,5 +1101,82 @@ model PlacePhotoCache {
   @@index([providerPlaceId])
   @@index([expiresAt])
   @@map("place_photo_cache")
+}
+
+/// Guia de destino publicado no blog do site. `payload` guarda todos os campos atuais do guia.
+model SiteBlogGuide {
+  id             String        @id @default(uuid())
+  slug           String        @unique
+  city           String
+  country        String
+  title          String
+  status         ContentStatus @default(PUBLISHED)
+  visible        Boolean       @default(false)
+  payload        Json
+  thirtySeconds  Json?
+  attractionPins Json?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([city])
+  @@index([country])
+  @@index([status])
+  @@map("site_blog_guides")
+}
+
+/// Entrada do catálogo de destinos do site (/guias).
+model SiteBlogDestination {
+  id        String   @id
+  city      String
+  country   String
+  region    String
+  slug      String?
+  status    String
+  visible   Boolean  @default(false)
+  payload   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([city])
+  @@index([slug])
+  @@map("site_blog_destinations")
+}
+
+/// Ficha CMS do destino (cms.js): textos, atrações, restaurantes, custos e FAQs.
+model SiteBlogCmsDestination {
+  id        String   @id @default(uuid())
+  slug      String   @unique
+  name      String
+  country   String?
+  payload   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([name])
+  @@map("site_blog_cms_destinations")
+}
+
+/// Roteiro editorial do blog do site, com dias e horários.
+model SiteBlogItinerary {
+  id              String        @id @default(uuid())
+  slug            String        @unique
+  destinationSlug String
+  title           String
+  status          ContentStatus @default(PUBLISHED)
+  payload         Json
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([destinationSlug])
+  @@map("site_blog_itineraries")
+}
+
+/// Listas editoriais do catálogo (ordem visível, regiões e tags).
+model SiteBlogCatalogMeta {
+  id        String   @id
+  payload   Json
+  updatedAt DateTime @updatedAt
+
+  @@map("site_blog_catalog_meta")
 }
 
